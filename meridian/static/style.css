@@ -40,3 +40,5 @@ footer { max-width: 60rem; margin: 1rem auto; padding: 0 1rem 1rem; }
 #feed summary { cursor: pointer; }
 #feed .members { list-style: none; padding-left: 1rem; margin: .2rem 0; font-size: .9em; }
 #feed .members li { border: 0; padding: .1rem 0; }
+button.tag { background: none; font: inherit; cursor: pointer; }
+button.tag:hover { color: var(--text); }

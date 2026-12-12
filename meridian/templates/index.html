@@ -45,13 +45,14 @@
   <div class="filters" id="filters" hidden>
     <button type="button" data-filter="all" class="on">All</button>
     <button type="button" data-filter="focus">Focus only</button>
+    <span id="tag-filter" class="muted" hidden></span>
   </div>
   <ul id="feed" class="stories">
   {% for s in stories %}
-    <li class="story" data-story="{{ s.id }}" data-focus="{{ 1 if s.tags | selectattr('tier', 'equalto', 'focus') | list else 0 }}">
+    <li class="story" data-story="{{ s.id }}" data-focus="{{ 1 if s.tags | selectattr('tier', 'equalto', 'focus') | list else 0 }}" data-tags="{{ s.tags | map(attribute='id') | join(' ') }}">
       <time datetime="{{ s.first_seen | iso }}">{{ s.first_seen | zurich }}</time>
       <a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.title }}</a>
-      <span class="tags">{% for t in s.tags %}<span class="tag" data-tier="{{ t.tier }}">{{ t.id }}</span>{% endfor %}</span>
+      <span class="tags">{% for t in s.tags %}<button type="button" class="tag" data-tier="{{ t.tier }}" data-tag="{{ t.id }}">{{ t.id }}</button>{% endfor %}</span>
       <details>
         <summary class="muted">{{ s.source_count }} source{{ '' if s.source_count == 1 else 's' }}{% if s.headline_count > s.source_count %} · {{ s.headline_count }} headlines{% endif %}</summary>
         <ul class="members">

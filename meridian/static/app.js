@@ -64,13 +64,18 @@
     t.dateTime = s.time_utc || "";
     const tags = el("span", "tags");
     let focus = false;
+    const ids = [];
     for (const tg of s.tags || []) {
-      const x = el("span", "tag", tg.id);
+      const x = el("button", "tag", tg.id);
+      x.type = "button";
       x.dataset.tier = tg.tier;
+      x.dataset.tag = tg.id;
+      ids.push(tg.id);
       if (tg.tier === "focus") focus = true;
       tags.append(x);
     }
     li.dataset.focus = focus ? "1" : "0";
+    li.dataset.tags = ids.join(" ");
     const det = el("details");
     det.open = !!wasOpen;
     const n = Number(s.sources) || 0, c = Number(s.count) || 0;
@@ -106,12 +111,23 @@
     applyFilter();
   }
 
-  // Focus filter (only on the stories page).
+  // Filters (only on the stories page): all, focus only, or one instrument
+  // (tap a tag; tap it again or "All" to clear).
   const filters = document.getElementById("filters");
+  const tagLabel = document.getElementById("tag-filter");
   let filter = "all";
   function applyFilter() {
     for (const row of feed.querySelectorAll("li.story")) {
-      row.hidden = filter === "focus" && row.dataset.focus !== "1";
+      const tags = (row.dataset.tags || "").split(" ");
+      row.hidden = (filter === "focus" && row.dataset.focus !== "1") ||
+                   (filter.startsWith("tag:") && tags.indexOf(filter.slice(4)) < 0);
+    }
+    if (tagLabel) {
+      tagLabel.hidden = !filter.startsWith("tag:");
+      tagLabel.textContent = filter.startsWith("tag:") ? "showing " + filter.slice(4) : "";
+    }
+    if (filters) {
+      for (const x of filters.querySelectorAll("button")) x.classList.toggle("on", x.dataset.filter === filter);
     }
   }
   if (filters) {
@@ -120,8 +136,15 @@
       const b = ev.target.closest("button[data-filter]");
       if (!b) return;
       filter = b.dataset.filter;
-      for (const x of filters.querySelectorAll("button")) x.classList.toggle("on", x === b);
       applyFilter();
+    });
+    feed.addEventListener("click", function (ev) {
+      const t = ev.target.closest("button.tag");
+      if (!t) return;
+      const next = "tag:" + t.dataset.tag;
+      filter = filter === next ? "all" : next;
+      applyFilter();
+      window.scrollTo(0, 0);
     });
   }
 

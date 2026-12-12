@@ -139,3 +139,13 @@ def test_pipeline_failure_falls_back_to_headlines(app, caplog):
         events = [q.get_nowait() for _ in range(q.qsize())]
     assert [e["type"] for e in events] == ["headline"]  # never lose a headline
     assert "story pipeline failed" in caplog.text
+
+
+def test_rows_carry_their_tags_for_filtering(app):
+    db = app.state.db
+    with TestClient(app) as c:
+        app.state.pipeline.process(db.insert_headlines("A", [raw("rss_a", "Gold hits record high")]))
+        html = c.get("/").text
+    assert 'data-tags="gold"' in html
+    assert '<button type="button" class="tag" data-tier="focus" data-tag="gold">gold</button>' in html
+    assert 'id="tag-filter"' in html
