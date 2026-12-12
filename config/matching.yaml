@@ -1,0 +1,12 @@
+# How headlines are grouped into stories (step 2). Calibrated on real
+# headlines; see DECISIONS.md. Lower thresholds merge more aggressively.
+window_hours: 12          # compare with stories active in the last N hours
+strong_cosine: 0.85       # embedding similarity that merges on its own
+combined_threshold: 0.55  # merge if cos_weight*cosine + (1-cos_weight)*overlap >= this
+cos_weight: 0.5
+rare_idf: 5.0             # a word this rare (IDF) counts as a distinctive "anchor"
+rare_min_shared: 2        # ... merge if this many anchors are shared
+rare_min_cosine: 0.5      # ... and the embedding similarity is at least this
+model: sentence-transformers/all-MiniLM-L6-v2
+tag_embed_threshold: 0.45 # fallback tagging by embedding when no keyword matches
+tag_embed_max: 2

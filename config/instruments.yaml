@@ -1,0 +1,562 @@
+# Instrument universe. Edit freely; restart the app to apply.
+#
+# id:          short unique id (used in URLs and the database)
+# name:        display name
+# group:       indices | commodities | fx_crypto | yields | gauges | linked
+# tier:        focus (top bar, alerts) | context | linked (needs parents)
+# tickers:     price tickers (yfinance unless noted); verified in step 3
+# keywords:    phrases matched case-insensitively on whole words
+# keywords_cs: matched case-sensitively (acronyms, tickers, short names)
+# parents:     for linked groups, the instruments they hang off
+# description: one line used for embedding-based tagging when no keyword hits
+#
+# Tickers come from MERIDIAN_BRIEF.md section 3 and are NOT yet verified.
+
+instruments:
+  # ---------------------------------------------------------------- indices
+  - id: us100
+    name: US100
+    group: indices
+    tier: focus
+    tickers: [NQ=F]
+    keywords: [FOMC, Warsh, rate cut, rate cuts, rate hike, rate hikes, CPI, PCE, payrolls, nonfarm, Treasury yields, Nvidia, Microsoft, Apple, Amazon, Alphabet, Google, Broadcom, Tesla, tech stocks, AI capex, AI spending, Nasdaq, tariffs, tariff]
+    keywords_cs: [Fed, NFP, Meta, AI]
+    description: Nasdaq-100 US tech stocks, driven by Fed policy, US inflation, rates and big-tech earnings
+
+  - id: us500
+    name: US500
+    group: indices
+    tier: focus
+    tickers: [ES=F]
+    keywords: [FOMC, CPI, PCE, payrolls, nonfarm, ISM, retail sales, earnings season, S&P 500, S&P, recession, tariffs, tariff, Wall Street, US stocks]
+    keywords_cs: [Fed, NFP]
+    description: S&P 500 US equities, driven by Fed policy, US macro data, earnings and recession risk
+
+  - id: us30
+    name: US30
+    group: indices
+    tier: context
+    tickers: [YM=F]
+    keywords: [Dow, Dow Jones, industrials, Boeing, Caterpillar, Goldman Sachs, UnitedHealth]
+    keywords_cs: [Fed]
+    description: Dow Jones industrial average of US blue chips
+
+  - id: ger40
+    name: GER40
+    group: indices
+    tier: focus
+    tickers: ["^GDAXI"]
+    keywords: [Lagarde, German, German inflation, Ifo, ZEW, DAX, German economy, German budget, Germany, Bundesbank, Merz]
+    keywords_cs: [ECB, PMI]
+    description: German DAX equity index, driven by ECB policy, German economy and budget
+
+  - id: eu50
+    name: EU50
+    group: indices
+    tier: context
+    tickers: ["^STOXX50E"]
+    keywords: [Eurozone inflation, Eurozone PMI, euro zone, eurozone, Euro Stoxx, European banks, European stocks, ASML, LVMH]
+    keywords_cs: [ECB, SAP]
+    description: Euro Stoxx 50 European blue-chip equities
+
+  - id: fra40
+    name: FRA40
+    group: indices
+    tier: context
+    tickers: ["^FCHI"]
+    keywords: [France, French budget, French politics, French government, OAT, CAC, LVMH, luxury]
+    description: French CAC 40 equities, sensitive to French politics and budget
+
+  - id: uk100
+    name: UK100
+    group: indices
+    tier: context
+    tickers: ["^FTSE"]
+    keywords: [Bank of England, UK inflation, FTSE, miners, Shell, gilts, gilt, UK budget, Reeves, sterling]
+    keywords_cs: [BoE, BP]
+    description: UK FTSE 100 equities, miners and oil majors, driven by BoE and UK budget
+
+  - id: smi
+    name: SMI
+    group: indices
+    tier: context
+    tickers: ["^SSMI"]
+    keywords: [Swiss National Bank, Swiss franc, Nestle, Nestlé, Novartis, Roche, UBS, Swiss economy, Switzerland]
+    keywords_cs: [SNB]
+    description: Swiss SMI equities and Swiss economy
+
+  - id: ita40
+    name: ITA40
+    group: indices
+    tier: context
+    tickers: [FTSEMIB.MI]
+    keywords: [Italy, Italian, BTP, Italian banks, Italian budget, Meloni]
+    description: Italian FTSE MIB equities, banks and budget
+
+  - id: esp35
+    name: ESP35
+    group: indices
+    tier: context
+    tickers: ["^IBEX"]
+    keywords: [Spain, Spanish, Spanish banks, Santander, BBVA, IBEX]
+    description: Spanish IBEX 35 equities and banks
+
+  - id: jpn225
+    name: JPN225
+    group: indices
+    tier: context
+    tickers: ["^N225"]
+    keywords: [Bank of Japan, Ueda, yen, Nikkei, Japanese exporters, Toyota, SoftBank, Tokyo Electron, Japan, Takaichi]
+    keywords_cs: [BoJ, BOJ]
+    description: Japanese Nikkei 225 equities, exporters and the yen
+
+  - id: vix
+    name: VIX
+    group: indices
+    tier: context
+    tickers: ["^VIX"]
+    keywords: [VIX, volatility, risk-off, sell-off, selloff, market stress, rout]
+    description: US equity volatility gauge, market stress and sell-offs
+
+  # ------------------------------------------------------------ commodities
+  - id: gold
+    name: Gold
+    group: commodities
+    tier: focus
+    tickers: [GC=F]
+    keywords: [gold, bullion, real yields, central bank buying, safe haven, safe-haven, precious metals]
+    description: Gold price, driven by real yields, the dollar, inflation, geopolitics and central-bank buying
+
+  - id: silver
+    name: Silver
+    group: commodities
+    tier: context
+    tickers: [SI=F]
+    keywords: [silver, precious metals, solar demand]
+    description: Silver price, precious and industrial metal
+
+  - id: wti
+    name: WTI crude
+    group: commodities
+    tier: focus
+    tickers: [CL=F]
+    keywords: [oil, crude, WTI, OPEC, OPEC+, Saudi, Saudi Arabia, EIA inventories, API inventories, crude inventories, crude stocks, shale, refinery, refineries, Strait of Hormuz, Hormuz, Iran, Russia sanctions, oil sanctions, gasoline, barrel, barrels]
+    keywords_cs: [EIA]
+    description: WTI crude oil price, driven by OPEC+, US inventories, Middle East supply and sanctions
+
+  - id: brent
+    name: Brent crude
+    group: commodities
+    tier: context
+    tickers: [BZ=F]
+    keywords: [Brent, oil, OPEC+, North Sea, Middle East, Red Sea, Houthi, Houthis, tanker, tankers, shipping, sanctions]
+    description: Brent crude oil price, global benchmark sensitive to Middle East and shipping
+
+  - id: copper
+    name: Copper
+    group: commodities
+    tier: context
+    tickers: [HG=F]
+    keywords: [copper, China demand, China PMI, Chile, Peru, mine supply, electrification, power grid, data centres, data centers, metals tariffs, tariffs on metals]
+    description: Copper price, driven by China demand, mine supply and electrification
+
+  # --------------------------------------------------------- FX and crypto
+  - id: eurusd
+    name: EUR/USD
+    group: fx_crypto
+    tier: focus
+    tickers: [EURUSD=X]
+    keywords: [Lagarde, euro, Eurozone CPI, eurozone inflation, US CPI, payrolls, dollar, greenback]
+    keywords_cs: [ECB, Fed, NFP]
+    description: Euro versus US dollar exchange rate, driven by ECB and Fed policy
+
+  - id: gbpusd
+    name: GBP/USD
+    group: fx_crypto
+    tier: context
+    tickers: [GBPUSD=X]
+    keywords: [Bank of England, Bailey, UK inflation, UK jobs, UK unemployment, sterling, pound, gilts]
+    keywords_cs: [BoE]
+    description: British pound versus US dollar, driven by the Bank of England and UK data
+
+  - id: usdjpy
+    name: USD/JPY
+    group: fx_crypto
+    tier: focus
+    tickers: [JPY=X]
+    keywords: [Bank of Japan, Ueda, yen, intervention, Ministry of Finance, Japanese finance minister, US yields, JGB, JGBs]
+    keywords_cs: [BoJ, BOJ, MoF]
+    description: US dollar versus Japanese yen, driven by BoJ policy, intervention and US yields
+
+  - id: usdchf
+    name: USD/CHF
+    group: fx_crypto
+    tier: focus
+    tickers: [CHF=X]
+    keywords: [Swiss National Bank, Swiss franc, franc, Swiss inflation, safe haven, safe-haven]
+    keywords_cs: [SNB]
+    description: US dollar versus Swiss franc, driven by SNB policy and safe-haven flows
+
+  - id: usdcad
+    name: USD/CAD
+    group: fx_crypto
+    tier: context
+    tickers: [CAD=X]
+    keywords: [Bank of Canada, Canadian dollar, loonie, Canadian jobs, Canada, Carney, Macklem, tariffs on Canada]
+    keywords_cs: [BoC]
+    description: US dollar versus Canadian dollar, driven by the Bank of Canada, oil and trade
+
+  - id: audusd
+    name: AUD/USD
+    group: fx_crypto
+    tier: context
+    tickers: [AUDUSD=X]
+    keywords: [Reserve Bank of Australia, Australian dollar, Aussie, China data, iron ore, Australia, Bullock]
+    keywords_cs: [RBA]
+    description: Australian dollar versus US dollar, driven by the RBA, China and commodities
+
+  - id: nzdusd
+    name: NZD/USD
+    group: fx_crypto
+    tier: context
+    tickers: [NZDUSD=X]
+    keywords: [Reserve Bank of New Zealand, New Zealand dollar, kiwi, dairy prices, New Zealand]
+    keywords_cs: [RBNZ]
+    description: New Zealand dollar versus US dollar, driven by the RBNZ and dairy prices
+
+  - id: btc
+    name: Bitcoin
+    group: fx_crypto
+    tier: context
+    tickers: [BTC-USD]
+    keywords: [Bitcoin, crypto, cryptocurrency, bitcoin ETF, stablecoin, stablecoins, Coinbase]
+    keywords_cs: [BTC, SEC]
+    description: Bitcoin and crypto markets, ETF flows and regulation
+
+  - id: eth
+    name: Ethereum
+    group: fx_crypto
+    tier: context
+    tickers: [ETH-USD]
+    keywords: [Ethereum, ether]
+    keywords_cs: [ETH]
+    description: Ethereum crypto asset
+
+  # ----------------------------------------------------------------- yields
+  # Tagging uses country-level keywords on the benchmark (10Y) entry; other
+  # maturities only tag when named explicitly. Sources are verified in step 5.
+  - id: us10y
+    name: US 10Y yield
+    group: yields
+    tier: focus
+    tickers: ["^TNX"]
+    keywords: [Treasuries, Treasury yields, bond yields, yields, Treasury auction, bond auction, deficit, Treasury refunding, refunding, term premium, 10-year, ten-year, Warsh, FOMC, CPI, PCE, payrolls, nonfarm, US inflation]
+    keywords_cs: [Fed, NFP]
+    description: US 10-year Treasury yield, driven by Fed policy, inflation, deficits and auctions
+
+  - id: us2y
+    name: US 2Y yield
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [2-year Treasury, two-year Treasury, 2-year yield, two-year yield]
+    description: US 2-year Treasury yield, front-end rate expectations
+
+  - id: us5y
+    name: US 5Y yield
+    group: yields
+    tier: context
+    tickers: ["^FVX"]
+    keywords: [5-year Treasury, five-year Treasury, 5-year yield]
+    description: US 5-year Treasury yield
+
+  - id: us20y
+    name: US 20Y yield
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [20-year Treasury, 20-year bond]
+    description: US 20-year Treasury yield
+
+  - id: us30y
+    name: US 30Y yield
+    group: yields
+    tier: context
+    tickers: ["^TYX"]
+    keywords: [30-year Treasury, thirty-year Treasury, 30-year yield, 30-year bond, long bond]
+    description: US 30-year Treasury yield
+
+  - id: us3m
+    name: US 3M T-bill
+    group: yields
+    tier: context
+    tickers: ["^IRX"]
+    keywords: [T-bill, T-bills, Treasury bills]
+    description: US 3-month Treasury bill yield
+
+  - id: ca10y
+    name: Canada 10Y
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [Canadian bonds, Canada bonds]
+    keywords_cs: [BoC]
+    description: Canadian government bond yields
+
+  - id: de10y
+    name: Bund 10Y
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [Bund, Bunds, German bonds, German debt, debt brake, German borrowing]
+    description: German government bond yields (Bunds)
+
+  - id: fr10y
+    name: France 10Y (OAT)
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [OAT, OATs, French bonds, French debt, rating agencies, downgrade France]
+    description: French government bond yields (OATs) and the Bund-OAT spread
+
+  - id: it10y
+    name: Italy 10Y (BTP)
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [BTP, BTPs, Italian bonds, Italian debt, Italian spread]
+    description: Italian government bond yields (BTPs) and the Bund-BTP spread
+
+  - id: uk10y
+    name: UK 10Y gilt
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [gilt, gilts, gilt yields, UK bonds, UK borrowing, Debt Management Office]
+    keywords_cs: [DMO]
+    description: UK government bond yields (gilts)
+
+  - id: ch10y
+    name: Swiss 10Y
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [Swiss bonds, Confederation bonds]
+    description: Swiss government bond yields
+
+  - id: jp10y
+    name: JGB 10Y
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [JGB, JGBs, Japanese bonds, Japanese government bonds, yield curve control, super-long]
+    description: Japanese government bond yields
+
+  - id: au10y
+    name: Australia 10Y
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [Australian bonds]
+    description: Australian government bond yields
+
+  - id: nz10y
+    name: New Zealand 10Y
+    group: yields
+    tier: context
+    tickers: []
+    keywords: [New Zealand bonds]
+    description: New Zealand government bond yields
+
+  # ----------------------------------------------------------- gauges
+  - id: dxy
+    name: US Dollar Index
+    group: gauges
+    tier: context
+    tickers: [DX-Y.NYB]
+    keywords: [dollar index, greenback, US dollar]
+    keywords_cs: [DXY]
+    description: US dollar index against major currencies
+
+  - id: move
+    name: MOVE index
+    group: gauges
+    tier: context
+    tickers: ["^MOVE"]
+    keywords: [MOVE index, bond volatility, bond market volatility]
+    description: US bond-market volatility
+
+  - id: vstoxx
+    name: VSTOXX
+    group: gauges
+    tier: context
+    tickers: ["^V2TX"]
+    keywords: [VSTOXX, European volatility]
+    description: European equity volatility
+
+  - id: eurchf
+    name: EUR/CHF
+    group: gauges
+    tier: context
+    tickers: [EURCHF=X]
+    keywords: [EUR/CHF, euro-franc, Swiss franc]
+    keywords_cs: [SNB]
+    description: Euro versus Swiss franc, key for SNB policy
+
+  - id: natgas
+    name: Natural gas
+    group: gauges
+    tier: context
+    tickers: [NG=F]
+    keywords: [natural gas, gas prices, LNG, TTF, gas storage, gas supply]
+    description: Natural gas prices and European energy supply
+
+  - id: rty
+    name: US Russell 2000
+    group: gauges
+    tier: context
+    tickers: [RTY=F]
+    keywords: [Russell 2000, small caps, small-cap]
+    description: US small-cap stocks, sensitive to rates and the US economy
+
+  - id: hsi
+    name: Hang Seng
+    group: gauges
+    tier: context
+    tickers: ["^HSI"]
+    keywords: [Hang Seng, Hong Kong stocks, Chinese stocks, China stimulus]
+    description: Hong Kong equities and China sentiment
+
+  - id: csi300
+    name: CSI 300
+    group: gauges
+    tier: context
+    tickers: [000300.SS]
+    keywords: [CSI 300, mainland stocks, China stimulus, PBOC, People's Bank of China, China economy]
+    keywords_cs: [PBoC]
+    description: Mainland Chinese equities and China stimulus
+
+  - id: asx200
+    name: ASX 200
+    group: gauges
+    tier: context
+    tickers: ["^AXJO"]
+    keywords: [ASX, Australian stocks]
+    description: Australian equities, miners and iron ore
+
+  - id: kospi
+    name: KOSPI
+    group: gauges
+    tier: context
+    tickers: ["^KS11"]
+    keywords: [KOSPI, Samsung, SK Hynix, South Korea, Korean stocks]
+    description: South Korean equities and semiconductors
+
+  - id: platinum
+    name: Platinum
+    group: gauges
+    tier: context
+    tickers: [PL=F]
+    keywords: [platinum, palladium]
+    description: Platinum price, precious and industrial metal
+
+  # ------------------------------------------------------ linked groups
+  - id: oil_producers
+    name: Oil producers
+    group: linked
+    tier: linked
+    parents: [wti, brent]
+    tickers: [XOM, CVX, SHEL, BP, TTE, XLE]
+    keywords: [Exxon, ExxonMobil, Chevron, Shell, TotalEnergies, oil majors, oil producers]
+    keywords_cs: [XOM, CVX, SHEL, BP, TTE, XLE]
+    description: Oil producers and majors
+
+  - id: airlines
+    name: Airlines
+    group: linked
+    tier: linked
+    parents: [wti, brent]
+    tickers: [DAL, UAL, LHA.DE, AF.PA, JETS]
+    keywords: [airline, airlines, Delta Air Lines, United Airlines, Lufthansa, Air France-KLM, Air France, jet fuel]
+    keywords_cs: [DAL, UAL, JETS]
+    description: Airlines, hurt by higher jet fuel and oil prices
+
+  - id: gold_miners
+    name: Gold miners
+    group: linked
+    tier: linked
+    parents: [gold]
+    tickers: [NEM, AEM, FNV, WPM, GDX, GDXJ]
+    keywords: [Newmont, Agnico Eagle, Franco-Nevada, Wheaton Precious, gold miners, gold miner]
+    keywords_cs: [NEM, AEM, FNV, WPM, GDX, GDXJ]
+    description: Gold miners and royalty companies
+
+  - id: silver_miners
+    name: Silver miners
+    group: linked
+    tier: linked
+    parents: [silver]
+    tickers: [PAAS, AG, HL, SIL, SILJ]
+    keywords: [Pan American Silver, First Majestic, Hecla, silver miners]
+    keywords_cs: [PAAS, SIL, SILJ]
+    description: Silver miners
+
+  - id: copper_miners
+    name: Copper miners
+    group: linked
+    tier: linked
+    parents: [copper]
+    tickers: [FCX, SCCO, BHP, COPX]
+    keywords: [Freeport-McMoRan, Freeport, Southern Copper, BHP, copper miners, Codelco]
+    keywords_cs: [FCX, SCCO, COPX]
+    description: Copper miners
+
+  - id: ai_semis
+    name: AI and semiconductors
+    group: linked
+    tier: linked
+    parents: [us100, copper]
+    tickers: [NVDA, AVGO, TSM, ASML, AMD, MSFT, AMZN, GOOGL, META, VRT, ETN, SMH]
+    keywords: [Nvidia, Broadcom, TSMC, ASML, semiconductor, semiconductors, chipmaker, chipmakers, chips, data center, data centers, data centre, data centres, Vertiv, Eaton, OpenAI, hyperscaler, hyperscalers]
+    keywords_cs: [NVDA, AVGO, TSM, AMD, MSFT, AMZN, GOOGL, META, VRT, SMH, AI]
+    description: AI, semiconductors and data-centre stocks (move on AI spending, not on copper)
+
+  - id: megacap_tech
+    name: Mega-cap tech
+    group: linked
+    tier: linked
+    parents: [us100]
+    tickers: [AAPL, MSFT, NVDA, AMZN, META, GOOGL, TSLA]
+    keywords: [Apple, Microsoft, Nvidia, Amazon, Alphabet, Google, Tesla, Magnificent Seven, big tech]
+    keywords_cs: [AAPL, MSFT, NVDA, AMZN, META, GOOGL, TSLA, Meta]
+    description: US mega-cap technology stocks
+
+  - id: dc_power
+    name: Data-centre power
+    group: linked
+    tier: linked
+    parents: [ai_semis]
+    tickers: [CEG, VST, CCJ, URA]
+    keywords: [Constellation Energy, Vistra, Cameco, uranium, nuclear power]
+    keywords_cs: [CEG, VST, CCJ, URA]
+    description: Utilities, nuclear and uranium names powering data centres
+
+  - id: platinum_miners
+    name: Platinum miners
+    group: linked
+    tier: linked
+    parents: [platinum]
+    tickers: [SBSW, PPLT]
+    keywords: [Sibanye-Stillwater, Sibanye, platinum miners]
+    keywords_cs: [SBSW, PPLT]
+    description: Platinum miners and ETF
+
+  - id: crypto_stocks
+    name: Crypto stocks
+    group: linked
+    tier: linked
+    parents: [btc]
+    tickers: [COIN, MSTR]
+    keywords: [Coinbase, MicroStrategy, Strategy Inc]
+    keywords_cs: [COIN, MSTR]
+    description: Crypto-linked stocks

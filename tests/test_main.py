@@ -87,3 +87,17 @@ def test_module_entry_point(tmp_path, monkeypatch, restore_logging):
     assert len(ran) == 1
     assert (tmp_path / "data" / "meridian.log").exists()
     ran[0].state.db.close()
+
+
+def test_build_pipeline_uses_repo_config(tmp_path):
+    from meridian.db import Database
+    from meridian.embed import HashingEmbedder
+
+    db = Database(tmp_path / "t.db")
+    try:
+        p = entry.build_pipeline(db)
+        assert isinstance(p.embedder, HashingEmbedder)  # stubbed in conftest
+        assert p.cfg.window_hours == 12
+        assert any(i.id == "gold" for i in p.tagger.instruments)
+    finally:
+        db.close()

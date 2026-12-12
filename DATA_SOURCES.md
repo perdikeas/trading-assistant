@@ -30,5 +30,27 @@ Status checked on 2026-12-12. "Terms" still need reading on each site; until the
 | boc | Bank of Canada | https://www.bankofcanada.ca/content_type/press-releases/feed/ | Not yet verified | 60 s | ✅ OK |
 | rba | RBA | https://www.rba.gov.au/rss/rss-cb-media-releases.xml | Not yet verified | 60 s | ✅ OK (1 item at check time; it blocked another User-Agent with 403, keep an eye on it) |
 | rbnz | RBNZ | https://www.rbnz.govt.nz/feeds/news | Not yet verified | 60 s | ✅ OK (~200 items, broad) |
+| bea | US Bureau of Economic Analysis | https://apps.bea.gov/rss/rss.xml | US government work; to confirm | 60 s | ✅ OK |
+| eia_press | US Energy Information Administration (press) | https://www.eia.gov/rss/press_rss.xml | US government work; to confirm | 60 s | ✅ OK |
+
+Checked and not used (2026-12-12): BLS (403 to our User-Agent; BLS asks
+automated clients for contact details, which we don't send), EIA "This Week in
+Petroleum" RSS (stale), EIA weekly petroleum status (no RSS), US Treasury press
+releases (no RSS found), Eurostat news feed (too noisy).
 
 Not yet added (later steps): yfinance prices, official bond-yield sources.
+
+## Events calendar sources
+
+Fetched automatically (startup and daily, honest User-Agent, no redirects):
+
+| Source | URL | Covers | Status (2026-12-12) |
+|---|---|---|---|
+| BEA release calendar (ICS) | https://www.bea.gov/news/schedule/ics/online-calendar-subscription.ics | US PCE, GDP advance | ✅ OK, UTC times |
+| Eurostat euro indicators (ICS) | https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2 | EZ HICP flash/final, PPI, flash GDP | ✅ OK, dates only |
+| TreasuryDirect upcoming auctions (JSON) | https://www.treasurydirect.gov/TA_WS/securities/upcoming?format=json&type=Note | US 10Y / 30Y auctions | ✅ OK (only auctions already announced) |
+
+Read by hand into `config/events.yaml` (each event carries its own URL):
+BLS, Census, Federal Reserve, StatCan, Bank of Canada, ONS, Bank of England,
+ECB, SNB, Statistics Bureau of Japan, Bank of Japan, ABS, RBA, NBS. What could
+not be read is listed in `DECISIONS.md` (2026-12-12).

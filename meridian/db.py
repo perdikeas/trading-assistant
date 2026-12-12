@@ -23,7 +23,13 @@ TITLE_WINDOW = timedelta(hours=48)
 INDEXES = """
 CREATE INDEX IF NOT EXISTS idx_headlines_seen ON headlines(fetched);
 CREATE INDEX IF NOT EXISTS idx_headlines_title ON headlines(outlet, title_norm);
+CREATE INDEX IF NOT EXISTS idx_headlines_story ON headlines(story_id);
+CREATE INDEX IF NOT EXISTS idx_stories_first ON stories(first_seen);
 """
+
+# When the headline happened (see StoredHeadline.seen), in SQL.
+SEEN_SQL = "CASE WHEN published IS NOT NULL AND published <= fetched THEN published ELSE fetched END"
+TIER_ORDER = {"focus": 0, "context": 1, "linked": 2}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources (
@@ -52,7 +58,20 @@ CREATE TABLE IF NOT EXISTS headlines (
     summary TEXT NOT NULL DEFAULT '',
     published TEXT,
     fetched TEXT NOT NULL,
-    last_seen TEXT
+    last_seen TEXT,
+    story_id INTEGER REFERENCES stories(id),
+    embedding BLOB
+);
+CREATE TABLE IF NOT EXISTS stories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    first_seen TEXT NOT NULL,
+    lead_headline_id INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS story_instruments (
+    story_id INTEGER NOT NULL REFERENCES stories(id),
+    instrument_id TEXT NOT NULL,
+    method TEXT NOT NULL,
+    PRIMARY KEY (story_id, instrument_id)
 );
 """
 
@@ -92,6 +111,26 @@ class StoredHeadline:
         return self.fetched
 
 
+@dataclass(frozen=True)
+class StoryTag:
+    id: str
+    tier: str
+    method: str  # "keyword" or "embedding"
+
+
+@dataclass
+class StoryView:
+    id: int
+    first_seen: datetime
+    title: str  # the earliest headline's
+    url: str  # its link
+    headline_count: int
+    source_count: int  # distinct outlets
+    headlines: list[StoredHeadline]  # oldest first
+    tags: list[StoryTag]
+    max_headline_id: int
+
+
 class Database:
     def __init__(self, path: Path):
         if str(path) != ":memory:":
@@ -99,6 +138,7 @@ class Database:
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
+        self._tiers: dict[str, str] = {}
         with self._lock:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.executescript(SCHEMA)
@@ -119,9 +159,10 @@ class Database:
                 self._conn.rollback()
                 raise
         cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(headlines)")}
-        if "last_seen" not in cols:
-            self._conn.execute("ALTER TABLE headlines ADD COLUMN last_seen TEXT")
-            self._conn.commit()
+        for name, kind in (("last_seen", "TEXT"), ("story_id", "INTEGER"), ("embedding", "BLOB")):
+            if name not in cols:
+                self._conn.execute(f"ALTER TABLE headlines ADD COLUMN {name} {kind}")
+        self._conn.commit()
 
     def _rebuild_headlines(self) -> None:
         """Drop the old permanent (outlet, title) constraint."""
@@ -139,9 +180,13 @@ class Database:
                     summary TEXT NOT NULL DEFAULT '',
                     published TEXT,
                     fetched TEXT NOT NULL,
-                    last_seen TEXT
+                    last_seen TEXT,
+                    story_id INTEGER REFERENCES stories(id),
+                    embedding BLOB
                 );
-                INSERT INTO headlines SELECT id, source_id, outlet, title, title_norm, url,
+                INSERT INTO headlines (id, source_id, outlet, title, title_norm, url,
+                    summary, published, fetched, last_seen)
+                  SELECT id, source_id, outlet, title, title_norm, url,
                     summary, published, fetched, fetched FROM headlines_old;
                 DROP TABLE headlines_old;
                 COMMIT;
@@ -281,3 +326,140 @@ class Database:
                 (limit,),
             ).fetchall()
         return [self._row(r) for r in rows]
+
+    # --- stories ---------------------------------------------------------
+    def set_instruments(self, instruments) -> None:
+        """Instrument tiers, for showing tags (focus / context / linked)."""
+        self._tiers = {i.id: i.tier for i in instruments}
+
+    def assigned_titles(self) -> list[str]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT title FROM headlines WHERE story_id IS NOT NULL").fetchall()
+        return [r["title"] for r in rows]
+
+    def latest_assigned_seen(self) -> datetime | None:
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT MAX({SEEN_SQL}) AS t FROM headlines WHERE story_id IS NOT NULL").fetchone()
+        return from_iso(row["t"])
+
+    def story_members_since(self, since: datetime) -> list[tuple[int, str, bytes, datetime]]:
+        """(story id, title, embedding, seen) of filed headlines seen since `since`."""
+        with self._lock:
+            rows = self._conn.execute(
+                f"""SELECT story_id, title, embedding, {SEEN_SQL} AS seen FROM headlines
+                    WHERE story_id IS NOT NULL AND embedding IS NOT NULL AND {SEEN_SQL} >= ?
+                    ORDER BY seen, id""", (to_iso(since),)).fetchall()
+        return [(r["story_id"], r["title"], bytes(r["embedding"]), from_iso(r["seen"])) for r in rows]
+
+    def headline_story_ids(self, ids: list[int]) -> dict[int, int | None]:
+        out: dict[int, int | None] = {}
+        with self._lock:
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                marks = ",".join("?" * len(chunk))
+                for r in self._conn.execute(
+                        f"SELECT id, story_id FROM headlines WHERE id IN ({marks})", chunk):
+                    out[r["id"]] = r["story_id"]
+        return out
+
+    def unassigned_headlines(self, limit: int | None = None) -> list[StoredHeadline]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM headlines WHERE story_id IS NULL ORDER BY id LIMIT ?",
+                (-1 if limit is None else limit,)).fetchall()
+        return [self._row(r) for r in rows]
+
+    def create_story(self, h: StoredHeadline, embedding: bytes) -> int:
+        """New story led by `h`, with `h` filed under it, in one transaction
+        (a reader never sees a story without headlines)."""
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "INSERT INTO stories (first_seen, lead_headline_id) VALUES (?, ?)",
+                (to_iso(h.seen), h.id))
+            self._conn.execute("UPDATE headlines SET story_id=?, embedding=? WHERE id=?",
+                               (cur.lastrowid, embedding, h.id))
+        return cur.lastrowid
+
+    def drop_empty_stories(self) -> int:
+        """Remove stories with no headlines (left by older versions or a crash)."""
+        with self._lock, self._conn:
+            empty = "SELECT id FROM stories WHERE id NOT IN (SELECT story_id FROM headlines WHERE story_id IS NOT NULL)"
+            self._conn.execute(f"DELETE FROM story_instruments WHERE story_id IN ({empty})")
+            cur = self._conn.execute(f"DELETE FROM stories WHERE id IN ({empty})")
+        return cur.rowcount
+
+    def assign(self, headline_id: int, story_id: int, seen: datetime, embedding: bytes) -> None:
+        """File a headline under a story; an earlier headline becomes the lead."""
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE headlines SET story_id=?, embedding=? WHERE id=?",
+                               (story_id, embedding, headline_id))
+            self._conn.execute(
+                "UPDATE stories SET first_seen=?, lead_headline_id=? WHERE id=? AND first_seen > ?",
+                (to_iso(seen), headline_id, story_id, to_iso(seen)))
+
+    def add_story_tags(self, story_id: int, tags: dict[str, str]) -> None:
+        """Add tags ({instrument id: method}); a keyword tag replaces an embedding one."""
+        with self._lock, self._conn:
+            for iid, method in tags.items():
+                self._conn.execute(
+                    """INSERT INTO story_instruments (story_id, instrument_id, method)
+                       VALUES (?, ?, ?)
+                       ON CONFLICT(story_id, instrument_id) DO UPDATE SET method=excluded.method
+                       WHERE excluded.method = 'keyword'""",
+                    (story_id, iid, method))
+
+    def _views(self, story_rows) -> list[StoryView]:
+        ids = [r["id"] for r in story_rows]
+        if not ids:
+            return []
+        marks = ",".join("?" * len(ids))
+        heads: dict[int, list[StoredHeadline]] = {i: [] for i in ids}
+        tags: dict[int, list[StoryTag]] = {i: [] for i in ids}
+        for r in self._conn.execute(
+                f"""SELECT *, {SEEN_SQL} AS seen_at FROM headlines WHERE story_id IN ({marks})
+                    ORDER BY seen_at, id""", ids):
+            heads[r["story_id"]].append(self._row(r))
+        for r in self._conn.execute(
+                f"SELECT * FROM story_instruments WHERE story_id IN ({marks})", ids):
+            tier = self._tiers.get(r["instrument_id"])
+            if tier is not None:  # instrument removed from the config: not shown
+                tags[r["story_id"]].append(StoryTag(r["instrument_id"], tier, r["method"]))
+        out = []
+        for r in story_rows:
+            hs = heads[r["id"]]
+            if not hs:  # never shown: a story is its headlines
+                continue
+            lead = next((h for h in hs if h.id == r["lead_headline_id"]), hs[0])
+            ts = tags[r["id"]]
+            if any(t.method == "keyword" for t in ts):
+                ts = [t for t in ts if t.method == "keyword"]
+            ts.sort(key=lambda t: (TIER_ORDER.get(t.tier, 9), t.id))
+            out.append(StoryView(
+                id=r["id"], first_seen=from_iso(r["first_seen"]), title=lead.title, url=lead.url,
+                headline_count=len(hs), source_count=len({h.outlet for h in hs}),
+                headlines=hs, tags=ts, max_headline_id=max(h.id for h in hs)))
+        return out
+
+    def recent_stories(self, limit: int = 300) -> list[StoryView]:
+        """Newest first, by when the story first broke."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM stories ORDER BY first_seen DESC, id DESC LIMIT ?", (limit,)).fetchall()
+            return self._views(rows)
+
+    def get_story(self, story_id: int) -> StoryView | None:
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM stories WHERE id=?", (story_id,)).fetchall()
+            views = self._views(rows)
+        return views[0] if views else None
+
+    def stories_touched_after(self, headline_id: int) -> list[int]:
+        """Stories that gained a headline with an id above `headline_id`."""
+        with self._lock:
+            rows = self._conn.execute(
+                """SELECT DISTINCT story_id FROM headlines
+                   WHERE id > ? AND story_id IS NOT NULL ORDER BY story_id""",
+                (headline_id,)).fetchall()
+        return [r["story_id"] for r in rows]

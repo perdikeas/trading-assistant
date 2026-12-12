@@ -46,3 +46,25 @@ def mock_client(handler) -> httpx.AsyncClient:
 @pytest.fixture
 def settings(tmp_path):
     return make_settings(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def no_events_network(monkeypatch):
+    """The app's lifespan refreshes the events calendar from the internet and
+    writes data/events_auto.yaml; tests must do neither."""
+    calls = []
+
+    def fake_update(*args, **kwargs):
+        calls.append(1)
+        return {"stub": 0}
+
+    monkeypatch.setattr("meridian.events.update_auto", fake_update)
+    return calls
+
+
+@pytest.fixture(autouse=True)
+def no_model_download(monkeypatch):
+    """Never load or download the real embedding model in tests."""
+    from meridian.embed import HashingEmbedder
+
+    monkeypatch.setattr("meridian.embed.make_embedder", lambda *a, **k: HashingEmbedder())

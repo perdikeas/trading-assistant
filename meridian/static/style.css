@@ -18,3 +18,25 @@ footer { max-width: 60rem; margin: 1rem auto; padding: 0 1rem 1rem; }
 .ok .dot { background: var(--accent); }
 .fail .dot { background: transparent; border: 1px solid var(--text); }
 .fail { color: var(--text); }
+#countdown { margin-left: auto; }
+#countdown .ev-name { font-weight: 600; }
+.tabular { font-variant-numeric: tabular-nums; }
+.warn { color: var(--text); border: 1px solid var(--muted); padding: 0 .4em; }
+#week { margin: .5rem 0 1rem; padding: .5rem .8rem; background: var(--panel); border-radius: 4px; }
+#week h2 { font-size: 1em; margin: 0 0 .4rem; }
+#week ul { list-style: none; margin: 0; padding: 0; }
+#week li { padding: .2rem 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+#week .day { color: var(--muted); width: 6.5em; }
+#week .tabular { width: 9.5em; color: var(--muted); }
+#week .econ { color: var(--accent); width: 1.8em; font-size: .85em; }
+#week .tags { font-size: .75em; }
+.filters { display: flex; gap: .4rem; margin: 0 0 .5rem; }
+.filters button { background: var(--panel); color: var(--muted); border: 1px solid #3a3d42; border-radius: 3px; padding: .15rem .6rem; cursor: pointer; font: inherit; font-size: .85em; }
+.filters button.on { color: var(--text); border-color: var(--accent); }
+.tags .tag { font-size: .72em; border: 1px solid #3a3d42; border-radius: 3px; padding: 0 .35em; margin-left: .3em; color: var(--muted); }
+.tags .tag[data-tier="focus"] { color: var(--accent); border-color: var(--accent); }
+.tags .tag[data-tier="linked"] { border-style: dashed; }
+#feed details { margin-top: .15rem; }
+#feed summary { cursor: pointer; }
+#feed .members { list-style: none; padding-left: 1rem; margin: .2rem 0; font-size: .9em; }
+#feed .members li { border: 0; padding: .1rem 0; }

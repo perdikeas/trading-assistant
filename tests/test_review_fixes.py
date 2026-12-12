@@ -226,7 +226,7 @@ def test_main_warns_on_wildcard_bind(tmp_path, monkeypatch, caplog):
     object.__setattr__(settings, "host", "0.0.0.0")
     monkeypatch.setattr(entry, "setup_logging", lambda: None)
     monkeypatch.setattr(entry, "load_settings", lambda: settings)
-    monkeypatch.setattr(entry, "create_app", lambda s: object())
+    monkeypatch.setattr(entry, "create_app", lambda s, **k: object())
     monkeypatch.setattr(entry.uvicorn, "run", lambda *a, **k: None)
     with caplog.at_level("WARNING"):
         entry.main()

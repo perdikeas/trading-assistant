@@ -9,6 +9,7 @@ MERIDIAN is a free, local, news-first market assistant for one trader. The full 
 3. **Paranoid by default.** Assume a hostile stranger reads every file and every commit in the history. When unsure whether something is safe, treat it as unsafe, stop and ask.
 4. **I push, you don't.** Never run `git push`. Never use `git add .`, `git add -A` or `--no-verify`. Add files by name.
 5. **Home network only.** Never expose the app to the internet: no port forwarding, tunnels or public hosting.
+6. **Never drop high-impact events from any major economy** (US, Canada, UK, Eurozone, Switzerland, Japan, Australia, New Zealand, China). Canadian events are reported like all others.
 
 ## How we work
 

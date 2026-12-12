@@ -23,6 +23,8 @@ Requirements: Python 3.12, git, [gitleaks](https://github.com/gitleaks/gitleaks)
 
 ```bash
 python3.12 -m venv .venv
+# CPU-only PyTorch first (much smaller than the default build)
+.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env              # then fill in the values you have
 git config core.hooksPath .githooks   # enables the gitleaks pre-commit hook
@@ -60,6 +62,21 @@ Open <http://localhost:8000>. With `MERIDIAN_HOST` set to the LAN address,
 open `http://<that address>:8000` on your phone.
 
 Edit `config/sources.yaml` to add or remove feeds (restart to apply).
+
+On the first start MERIDIAN downloads a small sentence-embedding model
+(all-MiniLM-L6-v2, about 90 MB, free) into the git-ignored `models/` folder and
+files every stored headline into stories; later starts load it from disk. If
+the model can't be loaded, a simpler word-matching fallback is used and the log
+says so.
+
+The page shows one row per story: the same news from several outlets (or
+repeated by one) is a single row with a source count; click it to see every
+headline. A repeat never appears as a new row. Rows are tagged with the
+instruments they concern; "Focus only" hides the rest. The top bar counts down
+to the next scheduled high-impact event and "This week" lists them all.
+Print next week's events: `.venv/bin/python -m meridian.events`. Scheduled
+events are typed in by hand in `config/events.yaml` (with their official
+source) or fetched daily from official machine-readable calendars.
 
 ## Test
 

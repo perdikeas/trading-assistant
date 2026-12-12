@@ -92,7 +92,109 @@
   email. Don't enable GitHub's "block pushes that expose my email", or pushes
   will be refused.
 
+## 2026-12-12 — Step 2: stories (repeats are never new)
+
+- **One row per story.** Every new headline is compared with the stories of
+  the last 12 hours. Cosine similarity alone failed on real headlines (true
+  repeats scored 0.50–0.93, unrelated pairs up to 0.72), so a headline joins a
+  story when: cosine ≥ 0.85; or 0.5·cosine + 0.5·rare-word overlap ≥ 0.55; or
+  it shares ≥ 2 rare words with cosine ≥ 0.5. Different stated values
+  (CPI 2.9% vs 3.1%) never merge. Outlet tags ("FinancialJuice:", "- FT") are
+  removed first. Thresholds live in `config/matching.yaml`.
+- **First run on 691 stored headlines:** 617 stories, 38 with repeats, 9 across
+  outlets. Merges are "developing story" style: separate updates on one event
+  (e.g. successive Houthi strike claims, several quotes from one Fed speaker)
+  join one row; all headlines stay visible in it. Plain counts (deaths,
+  injured) are not treated as conflicting values.
+- **Repeats update the row in place** (source count, headline list); they are
+  never shown or announced as new.
+- **Model:** sentence-transformers all-MiniLM-L6-v2 on CPU, downloaded once to
+  `models/` (git-ignored), telemetry off. Fallback: a word-hashing embedder,
+  logged. **Dependencies added:** numpy, torch (CPU build), sentence-transformers
+  — the model needs them; ~1.2 GB installed.
+- **Tags:** keyword rules from `config/instruments.yaml`; only when no keyword
+  matches, the nearest instrument descriptions by embedding (≥ 0.45, max 2).
+  Keyword tags hide embedding tags. Tickers in instruments.yaml are not yet
+  verified (step 3).
+- **If the story step fails**, the raw headline is sent instead and the
+  headline is filed on the next run (nothing is lost). If the model fails to
+  start, the app runs in plain-headline mode and logs why.
+- **Review fixes (2026-12-12):** a new story and its first headline are written
+  in one transaction (no empty stories; old ones are removed at start-up); live
+  events go out in id order; test headlines rewritten as clearly fictional text
+  (no fetched headlines in the repo); the events error on the page is generic,
+  details are only in the log; the countdown asks the server for the next event
+  instead of reloading the page.
+
+## 2026-12-12 — Events calendar (high-impact scheduled events)
+
+- **Rule added to CLAUDE.md:** never drop high-impact events from US, CA, UK,
+  EZ, CH, JP, AU, NZ or CN.
+- **Two inputs.** `config/events.yaml` holds dates typed in by hand from
+  official calendars, each with its source URL. `data/events_auto.yaml`
+  (git-ignored) is rebuilt at startup and daily from machine-readable official
+  calendars: BEA ICS (PCE, GDP advance), Eurostat euro-indicators ICS (flash
+  and final HICP, PPI, flash GDP) and TreasuryDirect JSON (10Y/30Y auctions).
+  A hand entry wins over an auto one for the same economy, type and day. A
+  failing source is reported; the previous file is kept.
+- **Date-only events.** When a calendar gives a date but no time, the event is
+  listed as "time not confirmed" and is not a countdown target. No time is
+  guessed.
+- **Tagging.** Each economy has default instruments (e.g. CA → USD/CAD, CA10Y;
+  UK → GBP/USD, UK100, gilts; JP → USD/JPY, Nikkei, JGB). The loader rejects
+  unknown instrument ids.
+- **Display.** Countdown to the next timed event in the top bar; "This week"
+  list (today + 7 days) above the feed; Zurich time; every event links to its
+  source. Not filtered by focus/context tier.
+- **Auto-fill keeps old data on failure.** Each fetched event records its
+  feed; if a feed fails or suddenly returns nothing, its previous events are
+  kept (and the report says so). Bad fetched rows are skipped and logged; they
+  never hide the hand-checked events. Responses over 5 MB are refused.
+- **Treasury reopenings** ("9-Year 10-Month", "29-Year 11-Month"...) count as
+  10Y and 30Y auctions. A 10Y and a 30Y auction on one day are both kept.
+- **Coverage test uses today's date** (next 14 days), as requested: it goes red
+  when the calendar hasn't been filled for the coming month. That's the point:
+  add the next month's official dates when it fails.
+- **Meeting days.** BoJ and RBA pages give meeting dates, not announcement
+  times; the event is placed on the meeting's final day.
+
+### Not in events.yaml: could not be verified automatically (2026-12-12)
+
+Fill these in by hand from the URL, then move them into `config/events.yaml`.
+
+| What | Why missing | Where to check |
+|---|---|---|
+| Swiss CPI (FSO) dates | FSO pages redirect to a language-choice page for scripts | https://www.bfs.admin.ch (Statistics → Prices → Consumer price index) |
+| Swiss GDP (SECO) | not fetched | https://www.seco.admin.ch (Economic situation → GDP quarterly estimates) |
+| New Zealand CPI and GDP (Stats NZ) | release calendar is loaded by script | https://www.stats.govt.nz/release-calendar/ |
+| RBNZ Monetary Policy Statement / OCR dates | 403 to our User-Agent | https://www.rbnz.govt.nz/monetary-policy/monetary-policy-decisions |
+| PBoC loan prime rate (monthly) | pbc.gov.cn 403; chinamoney page doesn't state the day | https://www.chinamoney.com.cn/english/bmklpr/ |
+| China GDP (Q4) | NBS 2026 calendar ends December; 2027 calendar not yet published | https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/ |
+| Japan GDP (Cabinet Office), Corporate Goods Price Index (BoJ) | no schedule on the page / schedule is an XLSX not yet parsed | https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html, https://www.boj.or.jp/en/statistics/outline/index.htm |
+| Japan CPI time of day | page gives dates only | https://www.stat.go.jp/english/data/cpi/1582.html |
+| Germany CPI and GDP (Destatis), France CPI and GDP (INSEE) | Destatis calendar 404 at the tried URLs; INSEE calendar loaded by script | https://www.destatis.de/EN/Home/_node.html, https://www.insee.fr/en/information/2107811 |
+| Ifo business climate, ZEW sentiment | ifo serves a JavaScript challenge; ZEW page 404 | https://www.ifo.de/en, https://www.zew.de/en |
+| Flash PMIs (US, EZ, UK, JP, AU) — S&P Global | 403 | https://www.pmi.spglobal.com/Public/Release/ReleaseDates |
+| ISM manufacturing and services | calendar redirects to a login | https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar/ |
+| ECB, BoE, FOMC, BoJ, SNB, RBA decision times | calendars give dates only, so these are never the countdown target | links in `config/events.yaml` |
+| FOMC minutes (Dec meeting) | the Fed says "three weeks after"; exact date not on the calendar page yet | https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm |
+| Canada Labour Force Survey (December, early January) | StatCan calendar page read showed no LFS in the window; January not yet checked | https://www150.statcan.gc.ca/n1/dai-quo/cal2-eng.htm |
+| January 2027 dates for CA, UK, CH, JP, AU, NZ, CN (CPI etc.) | not yet entered; the coverage test will flag them from about 18 December | each official calendar above |
+| China activity data (retail sales, industrial production), BoJ Tankan | not in the requested list; not added | https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/ |
+| Australia CPI | none in the ABS December calendar; January not checked | https://www.abs.gov.au/release-calendar/future-releases |
+| US retail sales (January 2027 onwards) | Census 2027 calendar not read | https://www.census.gov/economic-indicators/calendar-listview.html |
+| Bank of Canada, RBA, RBNZ main sites | BoC and RBA pages loaded through a web reader; our direct requests got 403 | as above |
+
+BLS pages (CPI, PPI, NFP) block our direct requests (403). The December 2026
+and January 2027 BLS schedules were read through a web reader and typed in by
+hand. BLS asks automated clients to send contact details in the User-Agent;
+we don't send personal data, so BLS stays manual.
+
 ## Open questions
+
+- Story grouping is broad for live wires (FinancialJuice bulletins on one
+  event join one row). Should a story that gains a headline with new facts
+  move back to the top, or stay where it is (current: stays, count updates)?
 
 - CNBC has no dedicated "Markets" RSS id verified yet; using Top News, Economy,
   Finance and Investing.

@@ -1,0 +1,102 @@
+# Scheduled high-impact events. Only dates read from an official calendar go
+# here, each with its source URL. Dates that could not be verified are listed
+# in DECISIONS.md instead (never guessed).
+#
+# when:   "YYYY-MM-DDTHH:MM:SSZ" (UTC) when the official calendar gives a time,
+#         or "YYYY-MM-DD" when it gives only a date (shown as "time not confirmed").
+# economy: US | CA | UK | EZ | DE | FR | CH | JP | AU | NZ | CN
+# type:    rate_decision | cb_minutes | cpi | ppi | jobs | gdp | retail_sales | pmi | pce | ism | ifo | zew | auction
+# impact:  high (all types above are always high)
+# instruments: optional extra tags on top of the economy's defaults (below)
+# origin:  manual (typed in from the official calendar) | auto (filled by `python -m meridian.events update`)
+#
+# Checked 2026-12-12. Times converted from the publisher's time zone to UTC.
+
+economies:
+  US: {name: United States, instruments: [us100, us500, us30, us10y, us2y, eurusd, usdjpy, usdchf, gold, dxy]}
+  CA: {name: Canada, instruments: [usdcad, ca10y]}
+  UK: {name: United Kingdom, instruments: [gbpusd, uk100, uk10y]}
+  EZ: {name: Eurozone, instruments: [eurusd, eu50, ger40, de10y, fr10y, it10y]}
+  DE: {name: Germany, part_of: EZ, instruments: [ger40, eurusd, de10y]}
+  FR: {name: France, part_of: EZ, instruments: [fra40, eurusd, fr10y]}
+  CH: {name: Switzerland, instruments: [usdchf, eurchf, smi, ch10y]}
+  JP: {name: Japan, instruments: [usdjpy, jpn225, jp10y]}
+  AU: {name: Australia, instruments: [audusd, asx200, au10y]}
+  NZ: {name: New Zealand, instruments: [nzdusd, nz10y]}
+  CN: {name: China, instruments: [audusd, nzdusd, copper, hsi, csi300]}
+
+# Months in which each economy's headline CPI is published (1-12). Used by the
+# coverage test: an economy with CPI due in a month must have a HIGH event then.
+cpi_months:
+  US: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  CA: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  UK: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  EZ: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  CH: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  JP: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  CN: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  # ABS: no CPI release in the December 2026 release calendar.
+  AU: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  NZ: [1, 4, 7, 10]  # quarterly
+
+events:
+  # ---------------------------------------------------------------- US
+  - {name: US nonfarm payrolls (Nov), economy: US, type: jobs, when: "2026-12-04T13:30:00Z", source: "https://www.bls.gov/schedule/2026/12_sched_list.htm", origin: manual}
+  - {name: US 10-year note auction, economy: US, type: auction, when: "2026-12-08T18:00:00Z", source: "https://www.treasurydirect.gov/TA_WS/securities/auctioned?format=json&type=Note", origin: manual}
+  - {name: FOMC rate decision, economy: US, type: rate_decision, when: "2026-12-09", source: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", origin: manual}
+  - {name: US CPI (Nov), economy: US, type: cpi, when: "2026-12-10T13:30:00Z", source: "https://www.bls.gov/schedule/2026/12_sched_list.htm", origin: manual}
+  - {name: US 30-year bond auction, economy: US, type: auction, when: "2026-12-10T18:00:00Z", source: "https://www.treasurydirect.gov/TA_WS/securities/auctioned?format=json&type=Bond", origin: manual}
+  - {name: US PPI (Nov), economy: US, type: ppi, when: "2026-12-15T13:30:00Z", source: "https://www.bls.gov/schedule/2026/12_sched_list.htm", origin: manual}
+  - {name: US retail sales (Nov), economy: US, type: retail_sales, when: "2026-12-16T13:30:00Z", source: "https://www.census.gov/economic-indicators/calendar-listview-2026.html", origin: manual}
+  - {name: US PCE / personal income and outlays (Nov), economy: US, type: pce, when: "2026-12-23T13:30:00Z", source: "https://www.bea.gov/news/schedule", origin: manual}
+  - {name: US nonfarm payrolls (Dec), economy: US, type: jobs, when: "2027-01-08T13:30:00Z", source: "https://www.bls.gov/schedule/2027/01_sched_list.htm", origin: manual}
+  - {name: US CPI (Dec), economy: US, type: cpi, when: "2027-01-13T13:30:00Z", source: "https://www.bls.gov/schedule/2027/01_sched_list.htm", origin: manual}
+  - {name: US PPI (Dec), economy: US, type: ppi, when: "2027-01-14T13:30:00Z", source: "https://www.bls.gov/schedule/2027/01_sched_list.htm", origin: manual}
+  - {name: FOMC rate decision, economy: US, type: rate_decision, when: "2027-01-27", source: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", origin: manual}
+
+  # ---------------------------------------------------------------- Canada
+  - {name: Bank of Canada rate decision, economy: CA, type: rate_decision, when: "2026-12-09", source: "https://www.bankofcanada.ca/core-functions/monetary-policy/key-interest-rate/", origin: manual}
+  - {name: Canada CPI (Nov), economy: CA, type: cpi, when: "2026-12-14T13:30:00Z", source: "https://www150.statcan.gc.ca/n1/dai-quo/cal2-eng.htm", origin: manual}
+  - {name: Canada industrial product prices / PPI (Nov), economy: CA, type: ppi, when: "2026-12-17T13:30:00Z", source: "https://www150.statcan.gc.ca/n1/dai-quo/cal2-eng.htm", origin: manual}
+  - {name: Canada retail sales (Oct), economy: CA, type: retail_sales, when: "2026-12-18T13:30:00Z", source: "https://www150.statcan.gc.ca/n1/dai-quo/cal2-eng.htm", origin: manual}
+  - {name: Canada GDP by industry (Oct), economy: CA, type: gdp, when: "2026-12-23T13:30:00Z", source: "https://www150.statcan.gc.ca/n1/dai-quo/cal2-eng.htm", origin: manual}
+  - {name: Bank of Canada summary of deliberations, economy: CA, type: cb_minutes, when: "2026-12-23T18:30:00Z", source: "https://www.bankofcanada.ca/press/upcoming-events/", origin: manual}
+  - {name: Bank of Canada rate decision and MPR, economy: CA, type: rate_decision, when: "2027-01-27T14:45:00Z", source: "https://www.bankofcanada.ca/press/upcoming-events/", origin: manual}
+
+  # ---------------------------------------------------------------- UK
+  - {name: UK labour market (Dec release), economy: UK, type: jobs, when: "2026-12-15T07:00:00Z", source: "https://www.ons.gov.uk/releasecalendar", origin: manual}
+  - {name: UK CPI (Nov), economy: UK, type: cpi, when: "2026-12-16T07:00:00Z", source: "https://www.ons.gov.uk/releasecalendar", origin: manual}
+  - {name: UK PPI (Nov), economy: UK, type: ppi, when: "2026-12-16T07:00:00Z", source: "https://www.ons.gov.uk/releasecalendar", origin: manual}
+  - {name: BoE MPC rate decision and minutes, economy: UK, type: rate_decision, when: "2026-12-17", source: "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates", origin: manual}
+  - {name: UK retail sales (Nov), economy: UK, type: retail_sales, when: "2026-12-18T07:00:00Z", source: "https://www.ons.gov.uk/releasecalendar", origin: manual}
+  - {name: UK monthly GDP (Nov), economy: UK, type: gdp, when: "2027-01-15T07:00:00Z", source: "https://www.ons.gov.uk/releasecalendar", origin: manual}
+
+  # ---------------------------------------------------------------- Eurozone
+  - {name: Eurozone flash inflation (Nov), economy: EZ, type: cpi, when: "2026-12-01", source: "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2", origin: manual}
+  - {name: Eurozone industrial producer prices (Oct), economy: EZ, type: ppi, when: "2026-12-03", source: "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2", origin: manual}
+  - {name: ECB rate decision and press conference, economy: EZ, type: rate_decision, when: "2026-12-17", source: "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html", origin: manual}
+  - {name: "Eurozone HICP inflation, final (Nov)", economy: EZ, type: cpi, when: "2026-12-17", source: "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2", origin: manual}
+  - {name: Eurozone flash inflation (Dec), economy: EZ, type: cpi, when: "2027-01-06", source: "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2", origin: manual}
+  - {name: Eurozone industrial producer prices (Nov), economy: EZ, type: ppi, when: "2027-01-07", source: "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2", origin: manual}
+  - {name: Eurozone flash GDP (Q4), economy: EZ, type: gdp, when: "2027-01-29", source: "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2", origin: manual}
+
+  # ---------------------------------------------------------------- Switzerland
+  - {name: SNB monetary policy assessment, economy: CH, type: rate_decision, when: "2026-12-10", source: "https://www.snb.ch/en/the-snb/mandates-goals/monetary-policy/decisions", origin: manual}
+
+  # ---------------------------------------------------------------- Japan
+  - {name: BoJ minutes (Oct meeting), economy: JP, type: cb_minutes, when: "2026-12-22T23:50:00Z", source: "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm", origin: manual}
+  - {name: Japan nationwide CPI (Nov), economy: JP, type: cpi, when: "2026-12-18", source: "https://www.stat.go.jp/english/data/cpi/1582.html", origin: manual}
+  - {name: BoJ meeting day 2 (policy decision), economy: JP, type: rate_decision, when: "2026-12-18", source: "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm", origin: manual}
+  - {name: "Tokyo CPI (Dec, preliminary)", economy: JP, type: cpi, when: "2026-12-25", source: "https://www.stat.go.jp/english/data/cpi/1582.html", origin: manual}
+  - {name: BoJ summary of opinions (Dec meeting), economy: JP, type: cb_minutes, when: "2026-12-27T23:50:00Z", source: "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm", origin: manual}
+  - {name: Japan nationwide CPI (Dec), economy: JP, type: cpi, when: "2027-01-22", source: "https://www.stat.go.jp/english/data/cpi/1582.html", origin: manual}
+
+  # ---------------------------------------------------------------- Australia
+  - {name: RBA meeting day 2 (rate decision), economy: AU, type: rate_decision, when: "2026-12-08", source: "https://www.rba.gov.au/schedules-events/board-meeting-schedules.html", origin: manual}
+  - {name: Australia labour force (Nov), economy: AU, type: jobs, when: "2026-12-17T00:30:00Z", source: "https://www.abs.gov.au/release-calendar/future-releases", origin: manual}
+  - {name: RBA meeting day 2 (rate decision), economy: AU, type: rate_decision, when: "2027-02-09", source: "https://www.rba.gov.au/schedules-events/board-meeting-schedules.html", origin: manual}
+
+  # ---------------------------------------------------------------- China
+  - {name: China CPI (Nov), economy: CN, type: cpi, when: "2026-12-09T01:30:00Z", source: "https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/202512/t20251226_1962154.html", origin: manual}
+  - {name: China PPI (Nov), economy: CN, type: ppi, when: "2026-12-09T01:30:00Z", source: "https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/202512/t20251226_1962154.html", origin: manual}
+  - {name: China official PMIs (Dec), economy: CN, type: pmi, when: "2026-12-31T01:30:00Z", source: "https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/202512/t20251226_1962154.html", origin: manual}

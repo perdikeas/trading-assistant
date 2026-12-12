@@ -12,9 +12,61 @@
 <header>
   <span class="brand">MERIDIAN</span>
   <span class="muted">All headlines · times Europe/Zurich</span>
+  {% set nx = events.next %}
+  <span id="countdown" data-when="{{ nx.when if nx else '' }}" data-name="{{ nx.name if nx else '' }}">
+    {% if nx %}<span class="ev-name">{{ nx.economy }} · {{ nx.name }}</span>
+    <span class="muted ev-when">{{ events.next_label }}</span> <span id="countdown-left" class="tabular"></span>
+    {% elif events.error %}<span class="warn">Events calendar unavailable</span>
+    {% else %}<span class="muted">No upcoming timed event</span>{% endif %}
+  </span>
   <span id="live" class="muted">connecting…</span>
 </header>
 <main>
+  <section id="week">
+    <h2>This week <span class="muted">high-impact events · Europe/Zurich</span></h2>
+    {% if events.error %}
+    <p class="warn">Events calendar unavailable: {{ events.error }}</p>
+    {% endif %}
+    <ul>
+    {% for e in events.week %}
+      <li>
+        <span class="day">{{ e.day_label }}</span>
+        <span class="tabular">{{ e.zurich }}</span>
+        <span class="econ">{{ e.economy }}</span>
+        <a href="{{ e.source }}" target="_blank" rel="noopener noreferrer" title="Source: {{ e.source }}">{{ e.name }}</a>
+        <span class="muted tags">{{ e.instruments | join(" ") }}</span>
+      </li>
+    {% else %}
+      {% if not events.error %}<li class="muted">No scheduled high-impact events in the next 7 days.</li>{% endif %}
+    {% endfor %}
+    </ul>
+  </section>
+  {% if stories is not none %}
+  <div class="filters" id="filters" hidden>
+    <button type="button" data-filter="all" class="on">All</button>
+    <button type="button" data-filter="focus">Focus only</button>
+  </div>
+  <ul id="feed" class="stories">
+  {% for s in stories %}
+    <li class="story" data-story="{{ s.id }}" data-focus="{{ 1 if s.tags | selectattr('tier', 'equalto', 'focus') | list else 0 }}">
+      <time datetime="{{ s.first_seen | iso }}">{{ s.first_seen | zurich }}</time>
+      <a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.title }}</a>
+      <span class="tags">{% for t in s.tags %}<span class="tag" data-tier="{{ t.tier }}">{{ t.id }}</span>{% endfor %}</span>
+      <details>
+        <summary class="muted">{{ s.source_count }} source{{ '' if s.source_count == 1 else 's' }}{% if s.headline_count > s.source_count %} · {{ s.headline_count }} headlines{% endif %}</summary>
+        <ul class="members">
+        {% for h in s.headlines %}
+          <li><time>{{ h.seen | zurich }}</time> <span class="outlet">{{ h.outlet }}</span>
+            <a href="{{ h.url }}" target="_blank" rel="noopener noreferrer">{{ h.title }}</a></li>
+        {% endfor %}
+        </ul>
+      </details>
+    </li>
+  {% else %}
+    <li class="empty muted">No headlines yet. Sources are being polled…</li>
+  {% endfor %}
+  </ul>
+  {% else %}
   <ul id="feed">
   {% for h in headlines %}
     <li data-id="{{ h.id }}">
@@ -26,6 +78,7 @@
     <li class="empty muted">No headlines yet. Sources are being polled…</li>
   {% endfor %}
   </ul>
+  {% endif %}
 </main>
 <footer>
   <ul id="status">

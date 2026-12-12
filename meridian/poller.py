@@ -12,7 +12,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from .broadcast import Broadcaster
 from .config import Settings, SourceConfig
-from .db import Database, StoredHeadline
+from .db import Database, StoredHeadline, StoryView
 from .sources import fetch_source
 from .sources.base import SourceError, describe_error
 from .timeutil import fmt_zurich, to_iso, utcnow
@@ -43,6 +43,20 @@ def headline_event(h: StoredHeadline) -> dict:
     }
 
 
+def story_event(s: StoryView, new: bool | None = None) -> dict:
+    """One story row. `new` is False when the story already existed: the page
+    updates that row in place and nothing is announced as new."""
+    return {
+        "type": "story", "id": s.max_headline_id, "story": s.id,
+        "new": (s.headline_count == 1) if new is None else new,
+        "title": s.title, "url": s.url, "time": fmt_zurich(s.first_seen), "time_utc": to_iso(s.first_seen),
+        "sources": s.source_count, "count": s.headline_count,
+        "headlines": [{"outlet": h.outlet, "title": h.title, "url": h.url, "time": fmt_zurich(h.seen)}
+                      for h in s.headlines],
+        "tags": [{"id": t.id, "tier": t.tier} for t in s.tags],
+    }
+
+
 def status_event(db: Database) -> dict:
     return {"type": "status", "sources": [
         {"id": s.id, "outlet": s.outlet, "ok": s.ok, "error": s.last_error,
@@ -59,6 +73,8 @@ class Poller:
         self.scheduler = AsyncIOScheduler(timezone="UTC")
         self.client: httpx.AsyncClient | None = None
         self._running: set[asyncio.Task] = set()
+        self.pipeline = None  # set by the app: groups headlines into stories
+        self._publish_lock = asyncio.Lock()  # live events go out in id order
 
     async def poll(self, cfg: SourceConfig) -> None:
         task = asyncio.current_task()
@@ -99,9 +115,30 @@ class Poller:
         )
         if new:
             log.info("source %s: %d new", cfg.id, len(new))
-            for h in sorted(new, key=lambda h: h.seen):
-                self.bus.publish(headline_event(h))
+            await self.publish_new(new)
         self.bus.publish(status_event(self.db))
+
+    async def publish_new(self, new: list[StoredHeadline]) -> None:
+        """File new headlines into stories and announce the changed stories.
+        If the story pipeline fails, the raw headlines are sent instead."""
+        async with self._publish_lock:
+            await self._publish_new(new)
+
+    async def _publish_new(self, new: list[StoredHeadline]) -> None:
+        if self.pipeline is not None:
+            try:
+                changed = await asyncio.to_thread(self.pipeline.process, new)
+            except Exception:  # noqa: BLE001 - never lose a headline
+                log.exception("story pipeline failed; sending raw headlines")
+            else:
+                fresh = {h.id for h in new}
+                views = [v for v in (self.db.get_story(sid) for sid in changed) if v is not None]
+                for v in sorted(views, key=lambda v: v.max_headline_id):
+                    is_new = all(h.id in fresh for h in v.headlines)
+                    self.bus.publish(story_event(v, new=is_new))
+                return
+        for h in sorted(new, key=lambda h: h.seen):
+            self.bus.publish(headline_event(h))
 
     async def start(self) -> None:
         self.client = httpx.AsyncClient(

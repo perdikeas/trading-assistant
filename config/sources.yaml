@@ -23,3 +23,6 @@ sources:
   - {id: boc,  outlet: BoC,  tier: official, kind: rss, url: "https://www.bankofcanada.ca/content_type/press-releases/feed/"}
   - {id: rba,  outlet: RBA,  tier: official, kind: rss, url: "https://www.rba.gov.au/rss/rss-cb-media-releases.xml"}
   - {id: rbnz, outlet: RBNZ, tier: official, kind: rss, url: "https://www.rbnz.govt.nz/feeds/news"}
+  # Official data releases
+  - {id: bea,       outlet: BEA, tier: official, kind: rss, url: "https://apps.bea.gov/rss/rss.xml"}
+  - {id: eia_press, outlet: EIA, tier: official, kind: rss, url: "https://www.eia.gov/rss/press_rss.xml"}

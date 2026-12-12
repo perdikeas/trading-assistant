@@ -7,8 +7,20 @@ from logging.handlers import RotatingFileHandler
 
 import uvicorn
 
-from .config import DATA_DIR, WILDCARD_HOSTS, load_settings
+from .config import CONFIG_DIR, DATA_DIR, ROOT, WILDCARD_HOSTS, load_settings
 from .web import create_app
+
+
+def build_pipeline(db):
+    """Story matching with the local embedding model (falls back to word hashing)."""
+    from .embed import make_embedder
+    from .pipeline import Pipeline
+    from .stories import load_match_config
+    from .tagging import load_instruments
+
+    cfg = load_match_config(CONFIG_DIR / "matching.yaml")
+    instruments = load_instruments(CONFIG_DIR / "instruments.yaml")
+    return Pipeline(db, make_embedder(cfg.model, ROOT / "models"), instruments, cfg)
 
 
 def setup_logging() -> None:
@@ -34,7 +46,7 @@ def main() -> None:
     if settings.host in WILDCARD_HOSTS:
         log.warning("MERIDIAN_HOST=%s listens on every network this computer joins "
                     "(including public Wi-Fi). Prefer your home LAN address.", settings.host)
-    uvicorn.run(create_app(settings), host=settings.host, port=settings.port,
+    uvicorn.run(create_app(settings, pipeline_factory=build_pipeline), host=settings.host, port=settings.port,
                 log_level="warning", access_log=False)
 
 
