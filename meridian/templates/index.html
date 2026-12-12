@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>MERIDIAN</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <span class="brand">MERIDIAN</span>
+  <span class="muted">All headlines · times Europe/Zurich</span>
+  <span id="live" class="muted">connecting…</span>
+</header>
+<main>
+  <ul id="feed">
+  {% for h in headlines %}
+    <li data-id="{{ h.id }}">
+      <time datetime="{{ h.seen | iso }}">{{ h.seen | zurich }}</time>
+      <span class="outlet">{{ h.outlet }}</span>
+      <a href="{{ h.url }}" target="_blank" rel="noopener noreferrer">{{ h.title }}</a>
+    </li>
+  {% else %}
+    <li class="empty muted">No headlines yet. Sources are being polled…</li>
+  {% endfor %}
+  </ul>
+</main>
+<footer>
+  <ul id="status">
+  {% for s in sources %}
+    <li class="{{ 'ok' if s.ok else ('fail' if s.consecutive_failures else 'pending') }}"
+        title="{{ s.last_error or '' }}">
+      <span class="dot"></span>{{ s.id }}
+      <span class="muted">{% if s.ok %}{{ s.last_success | zurich }}{% elif s.consecutive_failures %}{{ s.last_error }}{% else %}waiting{% endif %}</span>
+    </li>
+  {% endfor %}
+  </ul>
+</footer>
+</body>
+</html>

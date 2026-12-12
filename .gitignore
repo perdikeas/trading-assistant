@@ -1,0 +1,51 @@
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- Local data: database, logs, cached headlines, feedback ---
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+logs/
+cache/
+.cache/
+
+# --- Downloaded models (sentence-transformers, Ollama, HF) ---
+models/
+*.gguf
+*.safetensors
+*.bin
+*.onnx
+
+# --- Local-only overrides ---
+config/*.local.yaml
+.claude/settings.local.json
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Editors / OS ---
+.idea/
+.vscode/
+*.swp
+.DS_Store

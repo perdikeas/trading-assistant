@@ -1,0 +1,24 @@
+# News sources. Edit freely; restart the app to apply.
+# kind: rss | finnhub
+# outlet: display name (also used for exact-duplicate checks)
+# tier: official | major | other  (used for scoring in step 3)
+# interval: polling interval in seconds (default 60)
+sources:
+  - {id: ft_markets,  outlet: FT,   tier: major, kind: rss, url: "https://www.ft.com/markets?format=rss"}
+  - {id: ft_economy,  outlet: FT,   tier: major, kind: rss, url: "https://www.ft.com/global-economy?format=rss"}
+  - {id: ft_newsfeed, outlet: FT,   tier: major, kind: rss, url: "https://www.ft.com/news-feed?format=rss"}
+  - {id: cnbc_top,     outlet: CNBC, tier: major, kind: rss, url: "https://www.cnbc.com/id/100003114/device/rss/rss.html"}
+  - {id: cnbc_economy, outlet: CNBC, tier: major, kind: rss, url: "https://www.cnbc.com/id/20910258/device/rss/rss.html"}
+  - {id: cnbc_finance, outlet: CNBC, tier: major, kind: rss, url: "https://www.cnbc.com/id/10000664/device/rss/rss.html"}
+  - {id: cnbc_investing, outlet: CNBC, tier: major, kind: rss, url: "https://www.cnbc.com/id/15839069/device/rss/rss.html"}
+  - {id: financialjuice, outlet: FinancialJuice, tier: major, kind: rss, url: "https://www.financialjuice.com/feed.ashx?xy=rss"}
+  - {id: finnhub_general, outlet: Finnhub, tier: other, kind: finnhub, category: general}
+  - {id: finnhub_forex,   outlet: Finnhub, tier: other, kind: finnhub, category: forex}
+  - {id: fed,  outlet: Fed,  tier: official, kind: rss, url: "https://www.federalreserve.gov/feeds/press_all.xml"}
+  - {id: ecb,  outlet: ECB,  tier: official, kind: rss, url: "https://www.ecb.europa.eu/rss/press.html"}
+  - {id: snb,  outlet: SNB,  tier: official, kind: rss, url: "https://www.snb.ch/public/rss/en/pressrel"}
+  - {id: boe,  outlet: BoE,  tier: official, kind: rss, url: "https://www.bankofengland.co.uk/rss/news"}
+  - {id: boj,  outlet: BoJ,  tier: official, kind: rss, url: "https://www.boj.or.jp/en/rss/whatsnew.xml"}
+  - {id: boc,  outlet: BoC,  tier: official, kind: rss, url: "https://www.bankofcanada.ca/content_type/press-releases/feed/"}
+  - {id: rba,  outlet: RBA,  tier: official, kind: rss, url: "https://www.rba.gov.au/rss/rss-cb-media-releases.xml"}
+  - {id: rbnz, outlet: RBNZ, tier: official, kind: rss, url: "https://www.rbnz.govt.nz/feeds/news"}

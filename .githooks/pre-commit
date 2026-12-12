@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Blocks the commit if gitleaks finds a secret in the staged changes.
+# Fails closed: no gitleaks installed means no commit.
+set -euo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed; commit blocked." >&2
+  echo "Install it (see README.md) and try again." >&2
+  exit 1
+fi
+
+# Block .env and data files even if someone forces them past .gitignore.
+blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)\.env($|\.)|\.(db|sqlite3?|log)$|^data/' | grep -vE '(^|/)\.env\.example$' || true)
+if [ -n "$blocked" ]; then
+  echo "pre-commit: refusing to commit local-only files:" >&2
+  echo "$blocked" >&2
+  exit 1
+fi
+
+# gitleaks >= 8.19 uses "git --staged"; older versions use "protect --staged".
+if gitleaks git --help >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner
+else
+  gitleaks protect --staged --redact --no-banner
+fi

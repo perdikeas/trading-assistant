@@ -1,2 +1,90 @@
-# trading-assistant
-A personal trading assistant to help you make better trades.
+# MERIDIAN
+
+A free, local, news-first market assistant. It polls free news feeds and
+central-bank press releases and shows the headlines on one page, updated live.
+It runs on your own computer and costs nothing.
+
+> **Status:** build step 1 (raw feed). Deduplication into stories, tagging,
+> scoring, prices and alerts come in later steps.
+
+## Safety first
+
+- **Home network only.** MERIDIAN has no login. Never expose it to the
+  internet: no port forwarding, no tunnels (ngrok, Cloudflare Tunnel, …), no
+  public hosting. By default it listens on `127.0.0.1` (this computer only).
+- **Secrets live only in `.env`**, which git ignores. Never put a key anywhere
+  else.
+- Your database, logs and fetched headlines stay in `data/`, which git ignores.
+  Headlines are publishers' content: keep them local and don't republish them.
+
+## Setup
+
+Requirements: Python 3.12, git, [gitleaks](https://github.com/gitleaks/gitleaks).
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env              # then fill in the values you have
+git config core.hooksPath .githooks   # enables the gitleaks pre-commit hook
+```
+
+**gitleaks** (required for committing, since the pre-commit hook blocks commits
+without it): download the `linux_x64` archive and `checksums.txt` for the latest
+version from the gitleaks GitHub releases page, check them with
+`sha256sum -c`, and put the `gitleaks` binary on your `PATH` (e.g.
+`~/.local/bin`). On Ubuntu, `sudo apt install gitleaks` also works.
+
+### Free keys (all optional; missing ones show as "unavailable")
+
+| Variable | Where to get it |
+|---|---|
+| `FINNHUB_API_KEY` | Sign up for the free plan at finnhub.io (no card), then copy the key from the dashboard. |
+| `TELEGRAM_BOT_TOKEN` | Step 4. Message `@BotFather` on Telegram, `/newbot`. |
+| `TELEGRAM_CHAT_ID` | Step 4. |
+
+Optional settings in `.env`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MERIDIAN_HOST` | `127.0.0.1` | Set to `0.0.0.0` to open it from your phone on the home Wi-Fi. Only do this on a network you trust. |
+| `MERIDIAN_PORT` | `8000` | |
+
+## Run
+
+```bash
+.venv/bin/python -m meridian
+```
+
+Open <http://localhost:8000>. With `MERIDIAN_HOST=0.0.0.0`, open
+`http://<this computer's LAN IP>:8000` on your phone.
+
+Edit `config/sources.yaml` to add or remove feeds (restart to apply).
+
+## Test
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+## Before every push
+
+```bash
+git status && git diff --cached               # anything unexpected?
+gitleaks git --staged --redact                # staged changes
+gitleaks git --redact                         # full history
+git check-ignore -v .env data/meridian.db     # must print a rule for each
+```
+
+Also turn on **secret scanning** and **push protection** in the GitHub
+repository settings (Settings → Advanced Security). They are free for public
+repositories.
+
+## If a secret leaks
+
+1. **Revoke the key immediately** in that service's dashboard (Finnhub:
+   regenerate the API key; Telegram: `@BotFather` → `/revoke`). Deleting the
+   commit is **not** enough: bots copy public repos within minutes, and old
+   commits stay reachable.
+2. Create a new key and put it only in `.env`.
+3. Then clean the history (e.g. `git filter-repo`) and force-push, and check
+   that nothing used the old key.
