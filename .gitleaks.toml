@@ -1,0 +1,16 @@
+# Extra gitleaks rules on top of the defaults (used by the hook and
+# scripts/prepush_check.sh).
+title = "meridian"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "telegram-chat-id"
+description = "Telegram chat ID assigned a value"
+regex = '''(?i)chat[_-]?id['"]?\s*[:=]\s*['"]?-?\d{5,}'''
+keywords = ["chat_id", "chatid", "chat-id"]
+
+# Local home paths are checked by plain grep in .githooks/pre-commit and
+# scripts/prepush_check.sh: gitleaks drops a custom path rule when
+# useDefault = true (seen with 8.30.1).

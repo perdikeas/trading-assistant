@@ -4,7 +4,7 @@
   const feed = document.getElementById("feed");
   const statusList = document.getElementById("status");
   const live = document.getElementById("live");
-  const MAX_ROWS = 500;
+  const MAX_ROWS = 300;  // same as the server-rendered page
 
   function safeHref(url) {
     try {
@@ -58,13 +58,27 @@
     }
   }
 
-  const es = new EventSource("/stream");
-  es.onopen = function () { live.textContent = "live"; };
-  es.onerror = function () { live.textContent = "reconnecting…"; };
-  es.onmessage = function (ev) {
-    let msg;
-    try { msg = JSON.parse(ev.data); } catch (e) { return; }
-    if (msg.type === "headline") addHeadline(msg);
-    else if (msg.type === "status") renderStatus(msg.sources);
-  };
+  // Ask the server for anything stored after the newest row we rendered;
+  // on reconnect the browser sends Last-Event-ID itself.
+  let lastId = Number(document.body.dataset.lastId) || 0;
+
+  function connect() {
+    const es = new EventSource("/stream?after=" + lastId);
+    es.onopen = function () { live.textContent = "live"; };
+    es.onerror = function () {
+      live.textContent = "reconnecting…";
+      // The browser retries by itself unless the server refused (e.g. 503):
+      // then the stream is closed for good, so start a new one later.
+      if (es.readyState === EventSource.CLOSED) setTimeout(connect, 30000);
+    };
+    es.onmessage = function (ev) {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (msg.type === "headline") {
+        lastId = Math.max(lastId, Number(msg.id) || 0);
+        addHeadline(msg);
+      } else if (msg.type === "status") renderStatus(msg.sources);
+    };
+  }
+  connect();
 })();

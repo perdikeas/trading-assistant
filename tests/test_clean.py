@@ -18,3 +18,8 @@ def test_safe_url_blocks_scripts():
 
 def test_normalise_title():
     assert normalise_title("  Fed  Holds Rates ") == normalise_title("fed holds rates")
+
+
+def test_safe_url_empty():
+    from meridian.clean import safe_url
+    assert safe_url(None) is None and safe_url("") is None

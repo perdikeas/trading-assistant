@@ -16,18 +16,35 @@ CONFIG_DIR = ROOT / "config"
 DATA_DIR = ROOT / "data"
 
 
+def _parse_value(value: str) -> str:
+    value = value.strip()
+    if value[:1] in ("'", '"'):
+        end = value.find(value[0], 1)
+        if end != -1:
+            return value[1:end]  # quoted: '#' inside is kept, anything after is ignored
+        return value.strip("'\"")
+    # unquoted: " # note" starts a comment ("abc#def" stays as is)
+    for marker in (" #", "\t#"):
+        if marker in value:
+            value = value.split(marker, 1)[0]
+    return value.strip()
+
+
 def load_dotenv(path: Path) -> None:
-    """Minimal .env loader: KEY=VALUE lines, # comments. Existing env wins."""
+    """Minimal .env loader: KEY=VALUE lines, optional "export ", # comments,
+    quoted values. Variables already in the environment win."""
     if not path.is_file():
         return
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
+        if line.startswith("export "):
+            line = line[len("export "):].lstrip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        key, value = key.strip(), value.strip().strip('"').strip("'")
+        key = key.strip()
         if key and key not in os.environ:
-            os.environ[key] = value
+            os.environ[key] = _parse_value(value)
 
 
 @dataclass(frozen=True)
@@ -49,6 +66,8 @@ class Settings:
     finnhub_api_key: str = field(repr=False)
     user_agent: str
     sources: list[SourceConfig]
+    # Host names the web app answers to (blocks DNS-rebinding attacks).
+    allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1")
 
 
 def load_sources(path: Path) -> list[SourceConfig]:
@@ -62,15 +81,27 @@ def load_sources(path: Path) -> list[SourceConfig]:
     return out
 
 
+WILDCARD_HOSTS = ("0.0.0.0", "::", "")
+
+
 def load_settings() -> Settings:
     load_dotenv(ROOT / ".env")
+    # Localhost by default. For a phone on the home network, set MERIDIAN_HOST
+    # to this computer's LAN address. Never port-forward it.
+    host = os.environ.get("MERIDIAN_HOST", "127.0.0.1").strip()
+    allowed = ["localhost", "127.0.0.1"]
+    if host not in WILDCARD_HOSTS and host not in allowed:
+        allowed.append(host)
+    for extra in os.environ.get("MERIDIAN_ALLOWED_HOSTS", "").split(","):
+        extra = extra.strip()
+        if extra and extra not in ("*",) + WILDCARD_HOSTS and extra not in allowed:
+            allowed.append(extra)
     return Settings(
-        # Localhost by default. Set MERIDIAN_HOST=0.0.0.0 in .env to reach it
-        # from a phone on the home network. Never port-forward it.
-        host=os.environ.get("MERIDIAN_HOST", "127.0.0.1"),
+        host=host,
         port=int(os.environ.get("MERIDIAN_PORT", "8000")),
         db_path=Path(os.environ.get("MERIDIAN_DB", str(DATA_DIR / "meridian.db"))),
         finnhub_api_key=os.environ.get("FINNHUB_API_KEY", ""),
         user_agent="MERIDIAN/0.1 (personal news reader)",
         sources=load_sources(CONFIG_DIR / "sources.yaml"),
+        allowed_hosts=tuple(allowed),
     )

@@ -7,7 +7,7 @@ from logging.handlers import RotatingFileHandler
 
 import uvicorn
 
-from .config import DATA_DIR, load_settings
+from .config import DATA_DIR, WILDCARD_HOSTS, load_settings
 from .web import create_app
 
 
@@ -28,9 +28,12 @@ def setup_logging() -> None:
 def main() -> None:
     setup_logging()
     settings = load_settings()
-    logging.getLogger("meridian").info(
-        "starting on http://%s:%d with %d sources", settings.host, settings.port,
-        len(settings.sources))
+    log = logging.getLogger("meridian")
+    log.info("starting on http://%s:%d with %d sources", settings.host, settings.port,
+             len(settings.sources))
+    if settings.host in WILDCARD_HOSTS:
+        log.warning("MERIDIAN_HOST=%s listens on every network this computer joins "
+                    "(including public Wi-Fi). Prefer your home LAN address.", settings.host)
     uvicorn.run(create_app(settings), host=settings.host, port=settings.port,
                 log_level="warning", access_log=False)
 

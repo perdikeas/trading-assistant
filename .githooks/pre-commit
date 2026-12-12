@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Blocks the commit if gitleaks finds a secret in the staged changes.
+# Blocks the commit if gitleaks finds a secret in the staged changes, or if a
+# local-only file (keys, database, logs, data) is staged.
 # Fails closed: no gitleaks installed means no commit.
 set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
 
 if ! command -v gitleaks >/dev/null 2>&1; then
   echo "pre-commit: gitleaks is not installed; commit blocked." >&2
@@ -9,17 +11,39 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   exit 1
 fi
 
-# Block .env and data files even if someone forces them past .gitignore.
-blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)\.env($|\.)|\.(db|sqlite3?|log)$|^data/' | grep -vE '(^|/)\.env\.example$' || true)
+# Must stay in step with .gitignore. NUL-separated and unquoted, so names with
+# spaces or non-ASCII characters can't slip past.
+pattern='(^|/)\.env($|\.)|\.(db|db-journal|db-wal|db-shm|sqlite|sqlite3|log|pem|key|gguf|safetensors|onnx)$|(^|/)(data|secrets|logs|cache|models)/'
+blocked=""
+while IFS= read -r -d '' f; do
+  if printf '%s' "$f" | grep -qE "$pattern" && ! printf '%s' "$f" | grep -qE '(^|/)\.env\.example$'; then
+    blocked+="$f"$'\n'
+  fi
+done < <(git -c core.quotePath=false diff --cached --name-only -z --diff-filter=ACMR)
+# Anything .gitignore ignores must never be committed, even with "git add -f".
+ignored=$(git -c core.quotePath=false diff --cached --name-only -z --diff-filter=ACMR \
+  | git check-ignore --no-index -z --stdin | tr '\0' '\n' || true)
+[ -n "$ignored" ] && blocked+="$ignored"$'\n'
 if [ -n "$blocked" ]; then
   echo "pre-commit: refusing to commit local-only files:" >&2
-  echo "$blocked" >&2
+  printf '%s' "$blocked" >&2
   exit 1
 fi
 
+# Local paths with a username (gitleaks can't do this reliably; see .gitleaks.toml).
+paths=$(git diff --cached -U0 --diff-filter=ACMR | grep -E '^\+' | grep -nE '(/home/|/Users/|[Cc]:(\\)+Users(\\)+)[A-Za-z0-9._-]+' || true)
+if [ -n "$paths" ]; then
+  echo "pre-commit: staged changes contain a local home path:" >&2
+  echo "$paths" >&2
+  exit 1
+fi
+
+cfg=()
+[ -f .gitleaks.toml ] && cfg=(--config .gitleaks.toml)
+
 # gitleaks >= 8.19 uses "git --staged"; older versions use "protect --staged".
 if gitleaks git --help >/dev/null 2>&1; then
-  gitleaks git --staged --redact --no-banner
+  gitleaks git --staged --redact --no-banner "${cfg[@]}"
 else
-  gitleaks protect --staged --redact --no-banner
+  gitleaks protect --staged --redact --no-banner "${cfg[@]}"
 fi

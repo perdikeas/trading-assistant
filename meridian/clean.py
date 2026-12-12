@@ -2,25 +2,27 @@
 
 from __future__ import annotations
 
-import html
+import html as _html
 import re
 from urllib.parse import urlsplit
 
-_TAG = re.compile(r"<[^>]+>")
+# Only things that look like real tags: "<b>", "</p>", "<a href=...>", "<br/>".
+# Plain-text comparisons such as "EUR/USD < 1.10" are left alone.
+_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>")
 _WS = re.compile(r"\s+")
 
 
-def clean_text(value: str | None, limit: int = 1000) -> str:
-    """Strip HTML tags and entities, collapse whitespace."""
-    if not value:
+def clean_text(value: str | None, limit: int = 1000, html: bool = True) -> str:
+    """Collapse whitespace; for HTML input also strip tags and decode entities."""
+    if not value or not isinstance(value, str):
         return ""
-    text = html.unescape(_TAG.sub(" ", value))
+    text = _html.unescape(_TAG.sub(" ", value)) if html else value
     return _WS.sub(" ", text).strip()[:limit]
 
 
 def safe_url(value: str | None) -> str | None:
     """Only http(s) links are allowed (blocks javascript:, data:, etc.)."""
-    if not value:
+    if not value or not isinstance(value, str):
         return None
     value = value.strip()
     parts = urlsplit(value)

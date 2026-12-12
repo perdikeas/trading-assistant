@@ -46,8 +46,9 @@ Optional settings in `.env`:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MERIDIAN_HOST` | `127.0.0.1` | Set to `0.0.0.0` to open it from your phone on the home Wi-Fi. Only do this on a network you trust. |
+| `MERIDIAN_HOST` | `127.0.0.1` | To open it from your phone on the home Wi-Fi, set this to this computer's **home LAN address** (e.g. `192.168.1.20`). Avoid `0.0.0.0`: it listens on every network the laptop joins, including public Wi-Fi, and the app has no login. |
 | `MERIDIAN_PORT` | `8000` | |
+| `MERIDIAN_ALLOWED_HOSTS` | *(empty)* | Extra host names the app answers to, comma-separated. `localhost`, `127.0.0.1` and `MERIDIAN_HOST` are always allowed; requests with any other `Host` header get 400 (protects against DNS rebinding). |
 
 ## Run
 
@@ -55,8 +56,8 @@ Optional settings in `.env`:
 .venv/bin/python -m meridian
 ```
 
-Open <http://localhost:8000>. With `MERIDIAN_HOST=0.0.0.0`, open
-`http://<this computer's LAN IP>:8000` on your phone.
+Open <http://localhost:8000>. With `MERIDIAN_HOST` set to the LAN address,
+open `http://<that address>:8000` on your phone.
 
 Edit `config/sources.yaml` to add or remove feeds (restart to apply).
 
@@ -64,20 +65,22 @@ Edit `config/sources.yaml` to add or remove feeds (restart to apply).
 
 ```bash
 .venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q --cov=meridian --cov-branch --cov-report=term-missing
 ```
+
+Tests never touch the network, `.env` or `data/`.
 
 ## Before every push
 
 ```bash
-git status && git diff --cached               # anything unexpected?
-gitleaks git --staged --redact                # staged changes
-gitleaks git --redact                         # full history
-git check-ignore -v .env data/meridian.db     # must print a rule for each
+scripts/prepush_check.sh
 ```
 
-Also turn on **secret scanning** and **push protection** in the GitHub
-repository settings (Settings → Advanced Security). They are free for public
-repositories.
+It runs gitleaks (staged changes, full history, and every file that would be
+published), checks that `.env`, the database and logs are ignored, searches
+files and history for home paths, your email, key-like strings and chat IDs,
+and confirms GitHub secret scanning and push protection are on. See
+`SECURITY.md` for the GitHub settings checklist.
 
 ## If a secret leaks
 

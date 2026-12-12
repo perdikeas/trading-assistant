@@ -45,3 +45,10 @@ def test_struct_time_is_treated_as_utc():
 
 def test_none_display():
     assert fmt_zurich(None) == "—"
+
+
+def test_from_iso_naive_is_utc_and_from_unix_empty():
+    from meridian.timeutil import from_unix
+    assert from_iso("2026-12-12T12:00:00") == datetime(2026, 12, 12, 12, tzinfo=timezone.utc)
+    assert from_iso(None) is None
+    assert from_unix(None) is None and from_unix(0) is None

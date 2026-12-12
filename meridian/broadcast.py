@@ -9,6 +9,10 @@ class Broadcaster:
     def __init__(self) -> None:
         self._queues: set[asyncio.Queue] = set()
 
+    @property
+    def count(self) -> int:
+        return len(self._queues)
+
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=500)
         self._queues.add(q)

@@ -20,8 +20,8 @@ Status checked on 2026-12-12. "Terms" still need reading on each site; until the
 | cnbc_finance | CNBC | https://www.cnbc.com/id/10000664/device/rss/rss.html (Finance) | as above | 60 s | ✅ OK |
 | cnbc_investing | CNBC | https://www.cnbc.com/id/15839069/device/rss/rss.html (Investing) | as above | 60 s | ✅ OK |
 | financialjuice | FinancialJuice | https://www.financialjuice.com/feed.ashx?xy=rss | Not yet verified | 60 s | ✅ OK |
-| finnhub_general | Finnhub | https://finnhub.io/api/v1/news?category=general | Free plan, key required; rate limit to verify on signup. Key sent as `X-Finnhub-Token` header | 60 s | ⚠ needs `FINNHUB_API_KEY` |
-| finnhub_forex | Finnhub | https://finnhub.io/api/v1/news?category=forex | as above | 60 s | ⚠ needs `FINNHUB_API_KEY` |
+| finnhub_general | Finnhub | https://finnhub.io/api/v1/news?category=general | Free plan, key required; rate limit to verify on signup. Key sent as `X-Finnhub-Token` header | 60 s | ⏸ disabled (no key, owner's choice) |
+| finnhub_forex | Finnhub | https://finnhub.io/api/v1/news?category=forex | as above | 60 s | ⏸ disabled (no key, owner's choice) |
 | fed | Federal Reserve | https://www.federalreserve.gov/feeds/press_all.xml | US government work; to confirm | 60 s | ✅ OK |
 | ecb | ECB | https://www.ecb.europa.eu/rss/press.html | Not yet verified | 60 s | ✅ OK |
 | snb | SNB | https://www.snb.ch/public/rss/en/pressrel | Not yet verified | 60 s | ✅ OK (old path `/public/en/rss/pressrel` redirects here) |
