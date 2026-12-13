@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>MERIDIAN · feedback</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <span class="brand"><a href="/">MERIDIAN</a></span>
+  <span class="muted">Feedback, last {{ days }} days (since {{ since | zurich }})</span>
+</header>
+<main class="summary">
+  <p class="muted">Each click counts once for the story's topic and once for every outlet that carried it. Sorted by "noise", most first.</p>
+  {% for title, rows in (("Sources", outlets), ("Topics", topics)) %}
+  <h2>{{ title }}</h2>
+  {% if rows %}
+  <table>
+    <thead><tr><th>{{ title[:-1] }}</th><th>useful</th><th>noise</th></tr></thead>
+    <tbody>
+    {% for name, c in rows %}
+      <tr><td>{{ name }}</td><td class="tabular">{{ c.useful }}</td><td class="tabular">{{ c.noise }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No clicks in the last {{ days }} days.</p>
+  {% endif %}
+  {% endfor %}
+</main>
+</body>
+</html>

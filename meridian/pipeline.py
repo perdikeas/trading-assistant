@@ -1,4 +1,4 @@
-"""Turns stored headlines into stories: match, store, tag."""
+"""Turns stored headlines into stories: match, store, tag, score."""
 
 from __future__ import annotations
 
@@ -8,18 +8,22 @@ from datetime import timedelta
 import numpy as np
 
 from .db import Database, StoredHeadline
+from .scoring import ScoringConfig, StoryFacts, novelty_from_similarity, score
 from .stories import Candidate, IdfStats, MatchConfig, StoryMatcher
 from .tagging import Embedder, Instrument, Tagger
-from .text import strip_attribution, tokens
+from .timeutil import utcnow
+from .text import numbers_conflict, strip_attribution, tokens
 
 
 BACKLOG_LIMIT = 500  # unfiled headlines picked up per run
+RESCORE_AT_START = timedelta(days=7)  # so edits to scoring.yaml apply to recent stories
 
 
 class Pipeline:
     def __init__(self, db: Database, embedder: Embedder, instruments: list[Instrument],
-                 cfg: MatchConfig):
+                 cfg: MatchConfig, scoring: ScoringConfig | None = None):
         self.db = db
+        self.scoring = scoring or ScoringConfig()
         self.embedder = embedder
         self.cfg = cfg
         self.idf = IdfStats()
@@ -27,6 +31,8 @@ class Pipeline:
         self.tagger = Tagger(instruments, embedder, cfg.tag_embed_threshold, cfg.tag_embed_max)
         self.candidates: list[Candidate] = []
         self._lock = threading.Lock()
+        self.instruments = {i.id: i for i in instruments}
+        self._scores: dict[int, int] = {}  # latest score per story, for novelty
         db.set_instruments(instruments)
 
     @property
@@ -48,7 +54,49 @@ class Pipeline:
                     vec = np.frombuffer(blob, dtype=np.float32)
                     if vec.shape[0] == dim:
                         self.candidates.append(Candidate(sid, title, vec, seen))
-        return self.process(self.db.unassigned_headlines())
+        changed = self.process(self.db.unassigned_headlines())
+        with self._lock:
+            # stored before scoring existed, or recent ones (scoring.yaml may have changed)
+            recent = [v.id for v in self.db.stories_since(utcnow() - RESCORE_AT_START)]
+            for sid in sorted(set(self.db.unscored_story_ids()) | set(recent)):
+                self._rescore(sid)
+        return changed
+
+    def _novelty(self, title: str, vector: np.ndarray, seen) -> float:
+        """How new a story is: low when it is close to a recent story already
+        shown in the signal feed that it did not merge with (a rehash), 1 when
+        nothing shown is similar. Previews and other unshown stories don't
+        count, and neither does a story stating a different figure (that is
+        new information, e.g. the release after the forecast)."""
+        window = timedelta(hours=self.cfg.window_hours)
+        sims = [float(np.dot(vector, c.vector)) for c in self.candidates
+                if abs(seen - c.seen) <= window
+                and self._scores.get(c.story_id, 0) >= self.scoring.threshold
+                and not numbers_conflict(title, c.title)]
+        return novelty_from_similarity(self.scoring, max(sims) if sims else None)
+
+    def rescore(self, story_id: int) -> int | None:
+        """Recompute and store a story's score (e.g. after a price reaction)."""
+        with self._lock:
+            return self._rescore(story_id)
+
+    def _rescore(self, story_id: int) -> int | None:
+        v = self.db.get_story(story_id)
+        if v is None:
+            return None
+        tiers = self.db.source_tiers()
+        facts = StoryFacts(
+            titles=tuple(h.title for h in v.headlines),
+            source_tiers=tuple(tiers.get(h.source_id, "other") for h in v.headlines),
+            first_seen=v.first_seen,
+            outlet_times=tuple((h.outlet, h.seen) for h in v.headlines),
+            novelty=v.novelty,
+            reactions=self.db.story_reactions(story_id),
+        )
+        s = score(self.scoring, facts)
+        self.db.set_score(story_id, s.total, s.topic, s.parts)
+        self._scores[story_id] = s.total
+        return s.total
 
     def process(self, headlines: list[StoredHeadline]) -> set[int]:
         """Assign each headline to a story; returns the ids of stories changed.
@@ -69,7 +117,7 @@ class Pipeline:
                 sid = self.matcher.best_match(h.title, v, h.seen, self.candidates)
                 blob = v.astype(np.float32).tobytes()
                 if sid is None:
-                    sid = self.db.create_story(h, blob)
+                    sid = self.db.create_story(h, blob, self._novelty(h.title, v, h.seen))
                 else:
                     self.db.assign(h.id, sid, h.seen, blob)
                 self.db.add_story_tags(sid, self.tagger.tag(h.title, v))
@@ -78,4 +126,6 @@ class Pipeline:
                 changed.add(sid)
             newest = max(c.seen for c in self.candidates)
             self.candidates = [c for c in self.candidates if c.seen >= newest - self._keep]
+            for sid in changed:
+                self._rescore(sid)
             return changed

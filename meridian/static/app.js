@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const feed = document.getElementById("feed");
+  const allList = document.getElementById("all");  // below the threshold (stories page only)
   const statusList = document.getElementById("status");
   const live = document.getElementById("live");
   const MAX_ROWS = 300;  // same as the server-rendered page
@@ -88,27 +89,85 @@
       ul.append(m);
     }
     det.append(ul);
-    li.append(t, " ", link(s.url, s.title), " ", tags, det);
+    const moves = el("span", "moves");
+    for (const m of s.moves || []) {
+      const x = el("span", "move" + (m.up ? " up" : (m.down ? " down" : "")), m.id + " " + m.label);
+      x.title = Number(m.minutes) + " min after first seen (delayed data)";
+      moves.append(x);
+    }
+    if ((s.moves || []).length) moves.append(el("span", "muted delayed", "delayed"));
+    const score = el("span", "score muted", s.score === null || s.score === undefined ? "–" : String(Number(s.score)));
+    score.title = "importance score";
+    const fb = el("span", "fb");
+    for (const v of ["useful", "noise"]) {
+      const b = el("button", s.feedback === v ? "on" : null, v);
+      b.type = "button";
+      b.dataset.verdict = v;
+      fb.append(b);
+    }
+    li.dataset.signal = s.signal ? "1" : "0";
+    li.append(t, " ", link(s.url, s.title), " ", tags, moves, score, fb, det);
+  }
+
+  function emptyRow(list) {
+    if (list === feed) return el("li", "empty muted", "Nothing important in the last " + (Number(feed.dataset.hours) || 24) + " hours.");
+    return el("li", "empty muted", "No headlines yet. Sources are being polled…");
+  }
+
+  function fixEmpty(list) {
+    if (!list) return;
+    const rows = list.querySelectorAll("li.story").length;
+    const empty = list.querySelector(":scope > .empty");
+    if (rows && empty) empty.remove();
+    if (!rows && !empty) list.append(emptyRow(list));
+  }
+
+  function insertSorted(list, li, timeUtc) {
+    let before = null;
+    for (const row of list.children) {
+      const rt = row.querySelector("time");
+      if (rt && rt.dateTime <= timeUtc) { before = row; break; }
+    }
+    list.insertBefore(li, before);
+    while (list.children.length > MAX_ROWS) list.lastElementChild.remove();
   }
 
   function upsertStory(s) {
     const sid = Number(s.story);
     if (!sid) return;
-    let li = feed.querySelector('li[data-story="' + sid + '"]');
-    if (li) { renderStory(li, s); applyFilter(); return; }  // repeat: same row, no "new" mark
-    const empty = feed.querySelector(".empty");
-    if (empty) empty.remove();
-    li = el("li", "story" + (s.new ? " new" : ""));
-    li.dataset.story = String(sid);
-    renderStory(li, s);
-    let before = null;
-    for (const row of feed.children) {
-      const rt = row.querySelector("time");
-      if (rt && rt.dateTime <= (s.time_utc || "")) { before = row; break; }
+    // signal rows go to the feed; the rest to "All headlines" (if the page has it)
+    const target = (s.signal || !allList) ? feed : allList;
+    const sel = 'li[data-story="' + sid + '"]';
+    let li = feed.querySelector(sel) || (allList && allList.querySelector(sel));
+    if (li) {  // repeat or re-score: same row, no "new" mark
+      renderStory(li, s);
+      if (li.parentElement !== target) { li.remove(); insertSorted(target, li, s.time_utc || ""); }
+    } else {
+      li = el("li", "story" + (s.new ? " new" : ""));
+      li.dataset.story = String(sid);
+      renderStory(li, s);
+      insertSorted(target, li, s.time_utc || "");
     }
-    feed.insertBefore(li, before);
-    while (feed.children.length > MAX_ROWS) feed.lastElementChild.remove();
+    fixEmpty(feed);
+    fixEmpty(allList);
     applyFilter();
+  }
+
+  // Useful / noise: one click stores it, a second click on the same button clears it.
+  function sendFeedback(btn) {
+    const row = btn.closest("li.story");
+    const sid = Number(row && row.dataset.story);
+    if (!sid) return;
+    const verdict = btn.classList.contains("on") ? null : btn.dataset.verdict;
+    fetch("/api/feedback", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({story: sid, verdict: verdict})
+    }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return;
+        for (const b of row.querySelectorAll(".fb button")) b.classList.toggle("on", b.dataset.verdict === d.verdict);
+      })
+      .catch(function () {});
   }
 
   // Filters (only on the stories page): all, focus only, or one instrument
@@ -117,7 +176,7 @@
   const tagLabel = document.getElementById("tag-filter");
   let filter = "all";
   function applyFilter() {
-    for (const row of feed.querySelectorAll("li.story")) {
+    for (const row of document.querySelectorAll("#feed li.story, #all li.story")) {
       const tags = (row.dataset.tags || "").split(" ");
       row.hidden = (filter === "focus" && row.dataset.focus !== "1") ||
                    (filter.startsWith("tag:") && tags.indexOf(filter.slice(4)) < 0);
@@ -138,14 +197,18 @@
       filter = b.dataset.filter;
       applyFilter();
     });
-    feed.addEventListener("click", function (ev) {
+    const onRowClick = function (ev) {
+      const f = ev.target.closest(".fb button[data-verdict]");
+      if (f) { sendFeedback(f); return; }
       const t = ev.target.closest("button.tag");
       if (!t) return;
       const next = "tag:" + t.dataset.tag;
       filter = filter === next ? "all" : next;
       applyFilter();
       window.scrollTo(0, 0);
-    });
+    };
+    feed.addEventListener("click", onRowClick);
+    if (allList) allList.addEventListener("click", onRowClick);
   }
 
   function renderStatus(sources) {

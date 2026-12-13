@@ -38,7 +38,20 @@ automated clients for contact details, which we don't send), EIA "This Week in
 Petroleum" RSS (stale), EIA weekly petroleum status (no RSS), US Treasury press
 releases (no RSS found), Eurostat news feed (too noisy).
 
-Not yet added (later steps): yfinance prices, official bond-yield sources.
+Not yet added (later steps): official bond-yield sources.
+
+## Prices (price reaction, step 3)
+
+| id | Provider | URL | Terms (as far as found) | Interval | Status |
+|---|---|---|---|---|---|
+| prices_yahoo | Yahoo Finance chart data (what yfinance wraps) | https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1m&range=5d | Unofficial, free, no key; personal use; delayed | Only when needed: once a minute, at most 12 tickers, only for tagged instruments of stories less than ~1 h old that could still reach the signal threshold; a ticker whose market looks closed is skipped for 15 min | ✅ OK (checked 2026-12-13) |
+
+Checked 2026-12-13: 40 reaction tickers (the first ticker of each focus and
+context instrument) all return 1-minute data. AUDUSD=X and NZDUSD=X come as
+2-minute bars (handled). ^MOVE has only 15-minute bars, so it never gets a
+5- or 30-minute reaction. ^V2TX (VSTOXX) returns 404 and was removed; yields
+outside the US (DE, UK, JP ...) have no free intraday ticker. Linked groups
+(baskets of stocks) are not used for reactions. Prices are shown as delayed.
 
 ## Events calendar sources
 

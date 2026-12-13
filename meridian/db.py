@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -25,6 +26,7 @@ CREATE INDEX IF NOT EXISTS idx_headlines_seen ON headlines(fetched);
 CREATE INDEX IF NOT EXISTS idx_headlines_title ON headlines(outlet, title_norm);
 CREATE INDEX IF NOT EXISTS idx_headlines_story ON headlines(story_id);
 CREATE INDEX IF NOT EXISTS idx_stories_first ON stories(first_seen);
+CREATE INDEX IF NOT EXISTS idx_feedback_at ON feedback(at);
 """
 
 # When the headline happened (see StoredHeadline.seen), in SQL.
@@ -73,6 +75,20 @@ CREATE TABLE IF NOT EXISTS story_instruments (
     method TEXT NOT NULL,
     PRIMARY KEY (story_id, instrument_id)
 );
+CREATE TABLE IF NOT EXISTS price_reactions (
+    story_id INTEGER NOT NULL REFERENCES stories(id),
+    instrument_id TEXT NOT NULL,
+    minutes INTEGER NOT NULL,
+    base REAL NOT NULL,   -- close in the minute before the story
+    after REAL NOT NULL,  -- close `minutes` after first seen
+    ratio REAL NOT NULL,  -- |after - base| / usual move over `minutes`
+    PRIMARY KEY (story_id, instrument_id, minutes)
+);
+CREATE TABLE IF NOT EXISTS feedback (
+    story_id INTEGER PRIMARY KEY REFERENCES stories(id),
+    verdict TEXT NOT NULL CHECK (verdict IN ('useful', 'noise')),
+    at TEXT NOT NULL
+);
 """
 
 
@@ -118,6 +134,25 @@ class StoryTag:
     method: str  # "keyword" or "embedding"
 
 
+@dataclass(frozen=True)
+class Reaction:
+    instrument_id: str
+    group: str
+    minutes: int
+    base: float
+    after: float
+    ratio: float
+
+    @property
+    def label(self) -> str:
+        """Signed move since first seen: basis points for yields, else percent."""
+        if self.group == "yields":  # quoted in percent: 0.01 = 1 bp
+            return f"{(self.after - self.base) * 100:+.1f}bp"
+        if self.base == 0:
+            return "n/a"
+        return f"{(self.after - self.base) / self.base * 100:+.2f}%"
+
+
 @dataclass
 class StoryView:
     id: int
@@ -129,6 +164,12 @@ class StoryView:
     headlines: list[StoredHeadline]  # oldest first
     tags: list[StoryTag]
     max_headline_id: int
+    score: int | None = None
+    topic: str | None = None
+    parts: dict | None = None
+    novelty: float = 1.0
+    reactions: list[Reaction] = field(default_factory=list)  # latest window per instrument
+    feedback: str | None = None
 
 
 class Database:
@@ -139,6 +180,7 @@ class Database:
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
         self._tiers: dict[str, str] = {}
+        self._groups: dict[str, str] = {}
         with self._lock:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.executescript(SCHEMA)
@@ -162,6 +204,11 @@ class Database:
         for name, kind in (("last_seen", "TEXT"), ("story_id", "INTEGER"), ("embedding", "BLOB")):
             if name not in cols:
                 self._conn.execute(f"ALTER TABLE headlines ADD COLUMN {name} {kind}")
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(stories)")}
+        for name, kind in (("score", "INTEGER"), ("topic", "TEXT"), ("parts", "TEXT"),
+                           ("novelty", "REAL NOT NULL DEFAULT 1.0")):
+            if name not in cols:
+                self._conn.execute(f"ALTER TABLE stories ADD COLUMN {name} {kind}")
         self._conn.commit()
 
     def _rebuild_headlines(self) -> None:
@@ -251,6 +298,11 @@ class Database:
             self._conn.execute("UPDATE sources SET next_allowed=? WHERE id=?",
                                (to_iso(when), source_id))
 
+    def source_tiers(self) -> dict[str, str]:
+        """Source id -> tier (official, major, other)."""
+        with self._lock:
+            return {r["id"]: r["tier"] for r in self._conn.execute("SELECT id, tier FROM sources")}
+
     def source_statuses(self) -> list[SourceStatus]:
         with self._lock:
             rows = self._conn.execute(
@@ -331,6 +383,7 @@ class Database:
     def set_instruments(self, instruments) -> None:
         """Instrument tiers, for showing tags (focus / context / linked)."""
         self._tiers = {i.id: i.tier for i in instruments}
+        self._groups = {i.id: i.group for i in instruments}
 
     def assigned_titles(self) -> list[str]:
         with self._lock:
@@ -371,13 +424,13 @@ class Database:
                 (-1 if limit is None else limit,)).fetchall()
         return [self._row(r) for r in rows]
 
-    def create_story(self, h: StoredHeadline, embedding: bytes) -> int:
+    def create_story(self, h: StoredHeadline, embedding: bytes, novelty: float = 1.0) -> int:
         """New story led by `h`, with `h` filed under it, in one transaction
         (a reader never sees a story without headlines)."""
         with self._lock, self._conn:
             cur = self._conn.execute(
-                "INSERT INTO stories (first_seen, lead_headline_id) VALUES (?, ?)",
-                (to_iso(h.seen), h.id))
+                "INSERT INTO stories (first_seen, lead_headline_id, novelty) VALUES (?, ?, ?)",
+                (to_iso(h.seen), h.id, novelty))
             self._conn.execute("UPDATE headlines SET story_id=?, embedding=? WHERE id=?",
                                (cur.lastrowid, embedding, h.id))
         return cur.lastrowid
@@ -386,7 +439,8 @@ class Database:
         """Remove stories with no headlines (left by older versions or a crash)."""
         with self._lock, self._conn:
             empty = "SELECT id FROM stories WHERE id NOT IN (SELECT story_id FROM headlines WHERE story_id IS NOT NULL)"
-            self._conn.execute(f"DELETE FROM story_instruments WHERE story_id IN ({empty})")
+            for table in ("story_instruments", "price_reactions", "feedback"):
+                self._conn.execute(f"DELETE FROM {table} WHERE story_id IN ({empty})")
             cur = self._conn.execute(f"DELETE FROM stories WHERE id IN ({empty})")
         return cur.rowcount
 
@@ -421,6 +475,16 @@ class Database:
                 f"""SELECT *, {SEEN_SQL} AS seen_at FROM headlines WHERE story_id IN ({marks})
                     ORDER BY seen_at, id""", ids):
             heads[r["story_id"]].append(self._row(r))
+        reacts: dict[int, dict[str, Reaction]] = {i: {} for i in ids}
+        for r in self._conn.execute(
+                f"""SELECT * FROM price_reactions WHERE story_id IN ({marks})
+                    ORDER BY minutes""", ids):
+            group = self._groups.get(r["instrument_id"])
+            if group is not None:  # the latest window wins
+                reacts[r["story_id"]][r["instrument_id"]] = Reaction(
+                    r["instrument_id"], group, r["minutes"], r["base"], r["after"], r["ratio"])
+        verdicts = {r["story_id"]: r["verdict"] for r in self._conn.execute(
+            f"SELECT story_id, verdict FROM feedback WHERE story_id IN ({marks})", ids)}
         for r in self._conn.execute(
                 f"SELECT * FROM story_instruments WHERE story_id IN ({marks})", ids):
             tier = self._tiers.get(r["instrument_id"])
@@ -436,18 +500,120 @@ class Database:
             if any(t.method == "keyword" for t in ts):
                 ts = [t for t in ts if t.method == "keyword"]
             ts.sort(key=lambda t: (TIER_ORDER.get(t.tier, 9), t.id))
+            order = {t.id: n for n, t in enumerate(ts)}
+            rs = sorted(reacts[r["id"]].values(), key=lambda x: (order.get(x.instrument_id, 99), x.instrument_id))
             out.append(StoryView(
                 id=r["id"], first_seen=from_iso(r["first_seen"]), title=lead.title, url=lead.url,
                 headline_count=len(hs), source_count=len({h.outlet for h in hs}),
-                headlines=hs, tags=ts, max_headline_id=max(h.id for h in hs)))
+                headlines=hs, tags=ts, max_headline_id=max(h.id for h in hs),
+                score=r["score"], topic=r["topic"],
+                parts=json.loads(r["parts"]) if r["parts"] else None,
+                novelty=r["novelty"], reactions=rs, feedback=verdicts.get(r["id"])))
         return out
 
-    def recent_stories(self, limit: int = 300) -> list[StoryView]:
-        """Newest first, by when the story first broke."""
+    def recent_stories(self, limit: int = 300, min_score: int | None = None,
+                       below: int | None = None, since: datetime | None = None,
+                       not_signal: tuple[int, datetime] | None = None) -> list[StoryView]:
+        """Newest first, by when the story first broke. `min_score`: only
+        stories scored at least that; `below`: only stories scored under it
+        or not scored yet; `since`: first seen at or after; `not_signal`
+        (threshold, since): everything not in the signal feed (below the
+        threshold, not scored, or older than `since`)."""
+        where, args = [], []
+        if not_signal is not None:
+            where.append("(score IS NULL OR score < ? OR first_seen < ?)")
+            args += [not_signal[0], to_iso(not_signal[1])]
+        if min_score is not None:
+            where.append("score >= ?")
+            args.append(min_score)
+        if below is not None:
+            where.append("(score IS NULL OR score < ?)")
+            args.append(below)
+        if since is not None:
+            where.append("first_seen >= ?")
+            args.append(to_iso(since))
+        sql = "SELECT * FROM stories" + (" WHERE " + " AND ".join(where) if where else "")
+        with self._lock:
+            rows = self._conn.execute(sql + " ORDER BY first_seen DESC, id DESC LIMIT ?",
+                                      (*args, limit)).fetchall()
+            return self._views(rows)
+
+    # --- scores, price reactions, feedback ---------------------------------
+    def unscored_story_ids(self) -> list[int]:
+        with self._lock:
+            return [r["id"] for r in self._conn.execute(
+                "SELECT id FROM stories WHERE score IS NULL ORDER BY id")]
+
+    def set_score(self, story_id: int, score: int, topic: str | None, parts: dict) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE stories SET score=?, topic=?, parts=? WHERE id=?",
+                               (score, topic, json.dumps(parts, sort_keys=True), story_id))
+
+    def story_reactions(self, story_id: int) -> dict[str, dict[int, float]]:
+        """{instrument id: {minutes: ratio}} for scoring."""
+        out: dict[str, dict[int, float]] = {}
+        with self._lock:
+            for r in self._conn.execute(
+                    "SELECT instrument_id, minutes, ratio FROM price_reactions WHERE story_id=?",
+                    (story_id,)):
+                out.setdefault(r["instrument_id"], {})[r["minutes"]] = r["ratio"]
+        return out
+
+    def add_reaction(self, story_id: int, instrument_id: str, minutes: int,
+                     base: float, after: float, ratio: float) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                """INSERT OR REPLACE INTO price_reactions
+                   (story_id, instrument_id, minutes, base, after, ratio) VALUES (?, ?, ?, ?, ?, ?)""",
+                (story_id, instrument_id, minutes, base, after, ratio))
+
+    def stories_since(self, since: datetime) -> list[StoryView]:
+        """Stories first seen at or after `since`, oldest first."""
         with self._lock:
             rows = self._conn.execute(
-                "SELECT * FROM stories ORDER BY first_seen DESC, id DESC LIMIT ?", (limit,)).fetchall()
+                "SELECT * FROM stories WHERE first_seen >= ? ORDER BY first_seen, id",
+                (to_iso(since),)).fetchall()
             return self._views(rows)
+
+    def set_feedback(self, story_id: int, verdict: str | None, when: datetime) -> bool:
+        """Store "useful" or "noise" for a story (None clears it). False if
+        there is no such story."""
+        if verdict not in ("useful", "noise", None):
+            raise ValueError("verdict must be useful, noise or None")
+        with self._lock, self._conn:
+            if self._conn.execute("SELECT 1 FROM stories WHERE id=?", (story_id,)).fetchone() is None:
+                return False
+            if verdict is None:
+                self._conn.execute("DELETE FROM feedback WHERE story_id=?", (story_id,))
+            else:
+                self._conn.execute(
+                    """INSERT INTO feedback (story_id, verdict, at) VALUES (?, ?, ?)
+                       ON CONFLICT(story_id) DO UPDATE SET verdict=excluded.verdict, at=excluded.at""",
+                    (story_id, verdict, to_iso(when)))
+        return True
+
+    def feedback_summary(self, since: datetime) -> dict:
+        """Clicks since `since`, counted per outlet (each outlet in the story)
+        and per topic: {"outlets": {name: {"useful": n, "noise": n}}, "topics": {...}}."""
+        with self._lock:
+            rows = self._conn.execute(
+                """SELECT f.story_id, f.verdict, COALESCE(s.topic, 'none') AS topic FROM feedback f
+                   JOIN stories s ON s.id = f.story_id WHERE f.at >= ?""",
+                (to_iso(since),)).fetchall()
+            ids = [r["story_id"] for r in rows]
+            outlets: dict[int, set[str]] = {i: set() for i in ids}
+            if ids:
+                marks = ",".join("?" * len(ids))
+                for r in self._conn.execute(
+                        f"SELECT story_id, outlet FROM headlines WHERE story_id IN ({marks})", ids):
+                    outlets[r["story_id"]].add(r["outlet"])
+        out: dict[str, dict[str, dict[str, int]]] = {"outlets": {}, "topics": {}}
+        for r in rows:
+            v = r["verdict"]
+            for name in outlets[r["story_id"]]:
+                out["outlets"].setdefault(name, {"useful": 0, "noise": 0})[v] += 1
+            out["topics"].setdefault(r["topic"], {"useful": 0, "noise": 0})[v] += 1
+        return out
 
     def get_story(self, story_id: int) -> StoryView | None:
         with self._lock:

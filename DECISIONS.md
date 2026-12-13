@@ -190,6 +190,59 @@ and January 2027 BLS schedules were read through a web reader and typed in by
 hand. BLS asks automated clients to send contact details in the User-Agent;
 we don't send personal data, so BLS stays manual.
 
+## 2026-12-13 — Step 3: scoring and price reaction
+
+- **Score** = 0.20·source + 0.35·topic + 0.10·novelty + 0.15·velocity +
+  0.20·reaction (`config/scoring.yaml`). Signal at 60, alert at 80 (step 4).
+  The result: an **official** release on a high topic (rate decision, CPI) is a
+  signal on its own (65); a single **major-outlet** headline on a high topic
+  scores 59 and needs a second outlet within 15 min or a real price move to
+  pass. A rumour or opinion piece can't reach 60.
+- **Topics** are ordered regex lists, first match wins; "low" (previews,
+  opinion, central-bank admin and research) is checked first. Central banks
+  are split: *policy* (decisions, rates, minutes of FOMC/MPC, named speakers
+  with a quote) = high; a bare mention of the bank = medium. Without that, Fed
+  enforcement actions, SNB Bank Council nominations, BoJ research papers and
+  BoE committee minutes all passed (seen on real data).
+- **Novelty**: a new story close (cosine ≥ 0.50) to a recent story *already in
+  the signal feed* that it did not merge with (a rehash) scores lower; nothing
+  similar shown = 1. Previews don't count, and a different figure (forecast vs
+  release) is new information. Stories from before step 3 start at 1.
+- **Price reaction**: |move| from the minute before first seen to +5 and +30
+  min, divided by the median move over the same length in the last 5 days of
+  1-minute bars; 3× the usual = full marks. First ticker of each focus/context
+  instrument; linked baskets are not used. Checked once a minute, only for
+  stories that could still reach 60 (saves requests). Closed market: nothing
+  stored, nothing guessed.
+- **Prices from Yahoo's chart endpoint directly** (the endpoint yfinance
+  wraps), with httpx, which we already use: no new dependency, our honest
+  User-Agent, size and ticker checks. ^V2TX removed (404).
+- **Calibration** (2026-12-13, real data, 1.5 days of live polling plus feed
+  back-catalogue): admin/research noise fixed as above. On the live days there
+  were 0 signals on Saturday 12 Dec (no official releases, markets shut) and
+  the FOMC statement, BoC hike and SNB assessment on 9–10 Dec. **The "5–15
+  signals on a normal day" target is not yet verified**: it needs a weekday
+  with markets open (price reactions only happen then). Check the count on the
+  first weekday and adjust the threshold or weights.
+- **Review fixes (2026-12-13)**: rule 6 — the reviewer found real releases
+  ("Consumer Price Index", "Employment Situation", "OCR increased", "Bank
+  Rate maintained", BEA "Personal Income and Outlays") matching no topic, and
+  broad low words ("conference", "appoint", "live updates", "research")
+  that could hide policy news. Added release/decision patterns, narrowed low
+  ones, and a regression test list of release titles that must stay high.
+  "minutes" and "budget" only count in policy context. A window's end price
+  is taken only once the data reaches it (delayed feeds); a failing ticker
+  waits 15 min; partial price failures show in the footer; the median
+  computation runs off the event loop. "delayed" is shown next to moves.
+- **Feedback**: one verdict per story (useful / noise, click again to clear),
+  `POST /api/feedback`, JSON only with an Origin / Sec-Fetch-Site check so
+  another web page can't click for you. Weekly summary at `/summary`.
+- **Re-scoring**: a story is re-scored when it gains a headline or a price
+  reaction, and the last 7 days at start so `scoring.yaml` edits apply.
+  The signal feed covers 24 h; older signal stories move to "All headlines".
+  A row moves between "All headlines" and the signal feed live; it is never
+  announced as new.
+
 ## Open questions
 
 - Story grouping is broad for live wires (FinancialJuice bulletins on one
@@ -198,5 +251,8 @@ we don't send personal data, so BLS stays manual.
 
 - CNBC has no dedicated "Markets" RSS id verified yet; using Top News, Economy,
   Finance and Investing.
-- RBNZ and BoJ feeds are broad (all announcements). Scoring in step 3 should
-  keep them quiet unless they're policy-related.
+- RBNZ and BoJ feeds are broad (all announcements). Step 3 keeps admin and
+  research items low; RBNZ speeches on monetary policy still pass as signals
+  (official + policy topic). Mark them "noise" if unwanted, then we adjust.
+- After an SSE reconnect, rows whose score changed only through a price
+  reaction are not replayed; a page reload shows them.

@@ -390,7 +390,7 @@ instruments:
     name: VSTOXX
     group: gauges
     tier: context
-    tickers: ["^V2TX"]
+    tickers: []  # ^V2TX: no free source on Yahoo (404); see DECISIONS.md
     keywords: [VSTOXX, European volatility]
     description: European equity volatility
 

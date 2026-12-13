@@ -1,0 +1,112 @@
+# Importance score (0-100) of a story: a weighted sum of parts, each 0-1.
+# Edit and restart to apply. See DECISIONS.md for how this was calibrated.
+
+weights:          # must add up to 1
+  source: 0.20    # who published it (tiers below)
+  topic: 0.35     # what it is about (topics below)
+  novelty: 0.10   # new information, not a rehash of a recent story
+  velocity: 0.15  # how many outlets carried it within velocity_minutes
+  reaction: 0.20  # how much the tagged instruments moved vs their usual move
+
+threshold: 60     # signal feed at or above this
+alert: 80         # phone alert at or above this (step 4)
+feed_hours: 24    # the signal feed covers this many hours
+
+source_tiers:     # tier in config/sources.yaml -> 0-1
+  official: 1.0
+  major: 0.7
+  other: 0.5
+
+velocity_minutes: 15
+velocity_full: 4         # this many distinct outlets in the window = 1.0 (one outlet = 0)
+reaction_full: 3.0       # a move 3x the usual one = 1.0
+reaction_windows: [5, 30]
+novelty_similar: 0.85    # similarity to an earlier story at or above this = not novel (0)
+novelty_distinct: 0.50   # ... at or below this = fully novel (1)
+
+topic_levels:     # topic level -> 0-1
+  high: 1.0
+  medium: 0.6
+  none: 0.3       # no topic matched
+  low: 0.0
+
+# Checked in order: the first match wins, so "low" (previews, opinion) comes
+# first: "What to watch in CPI" is a preview, not the CPI release.
+# Patterns are case-insensitive regular expressions, matched on word boundaries.
+topics:
+  # Low topics are checked first, so they must stay narrow: a word here can
+  # hide a real release (rule 6). Never add bare "conference", "appoint",
+  # "research" or "live updates" (they appear in real policy news).
+  - name: preview_or_opinion
+    level: low
+    patterns: ["what to watch", "stocks to watch", "preview", "week ahead", "things to know",
+               "opinion", "explainer", "analysis:", "podcast", "how to",
+               "here['’]s (why|what|how)", "what it means", "^why", "tracker",
+               "takeaways", "chart of the day", "newsletter",
+               "firstft", "morning briefing", "market wrap"]
+  # Official feeds also publish admin and research items; their titles name
+  # the bank, which must not make them central-bank news.
+  - name: official_admin
+    level: low
+    patterns: ["enforcement actions?", "research (paper|bulletin|note)s?", "working paper",
+               "discussion paper", "imes", "bank council", "board of directors",
+               "consultation", "job vacanc(y|ies)", "speech archive", "annual report",
+               "banknotes?", "seminar", "workshop",
+               # committee minutes and statistics that are not monetary policy
+               "securities lending", "money markets? (code|committee)", "fxjsc", "sonia",
+               "court of directors", "market participants group", "stakeholder",
+               "contract interest rates", "by county", "financial literacy", "taskforce",
+               "decision dates", "dates for \\d{4}", "schedule for", "rbnz research",
+               "recruitment", "winners announced",
+               # BEA regional and territory GDP (anchored: the national release must stay high)
+               "^(gross domestic product|gdp) (by (state|county|industry|metropolitan area)|for \\w+)",
+               "^local area"]
+  - name: central_bank_policy
+    level: high
+    patterns: ["fomc", "rate (cut|hike|rise|decision)s?", "interest rates?", "monetary policy",
+               "policy (rate|statement|decision|assessment)", "(official )?cash rate", "ocr",
+               "bank rate", "outlook for economic activity",
+               "minutes of the (federal open market committee|fomc|monetary policy|mpc|policy board|governing council)",
+               "(fomc|mpc|fed|ecb|boe|rba) minutes", "summary of (opinions|deliberations)",
+               "account of the monetary policy meeting",
+               "(holds|raises|cuts|lowers|keeps) (interest )?rates?", "hawkish", "dovish",
+               "quantitative (easing|tightening)", "balance sheet", "reserve management",
+               "(new|next) (fed chair|governor)", "powell", "warsh", "lagarde", "bailey", "ueda", "schlegel", "macklem", "bullock",
+               "(fed|ecb|boe|boj|snb|boc|rba|rbnz|pboc)['’]s \\w+( \\w+)?(:| says| said| warns| sees| signals)"]
+  - name: data_release
+    level: high
+    patterns: ["cpi", "inflation", "ppi", "pce", "payrolls", "nfp", "jobs report", "unemployment",
+               "jobless claims", "gdp", "retail sales", "pmi", "ism", "ifo", "zew", "tankan",
+               "labou?r market", "labour force survey", "wages", "consumer prices", "producer prices",
+               "(consumer|producer) price index", "corporate goods price", "employment situation",
+               "employment change", "employment (rises|falls|increases|decreases|grows|drops)",
+               "(adds|sheds|loses|cuts|added|shed|lost) [\\d,.]+k? jobs", "personal income and outlays", "gross domestic product",
+               "economy (grows|shrinks|contracts|expands)", "trade (balance|surplus|deficit)",
+               "international trade in goods", "industrial production"]
+  - name: central_bank
+    level: medium
+    patterns: ["fed", "federal reserve", "ecb", "boe", "bank of england", "boj",
+               "bank of japan", "snb", "swiss national bank", "boc", "bank of canada", "rba",
+               "reserve bank of australia", "rbnz", "pboc"]
+  - name: energy_supply
+    level: high
+    patterns: ["opec\\+?", "oil output", "production cuts?", "crude inventor(y|ies)", "eia",
+               "strait of hormuz", "pipeline attack"]
+  - name: conflict_sanctions
+    level: high
+    patterns: ["war", "invasion", "missile", "air ?strikes?", "attack(s|ed)?", "sanctions?",
+               "ceasefire", "military", "troops", "drone strikes?"]
+  - name: trade_tariffs
+    level: high
+    patterns: ["tariffs?", "trade (war|deal|pact|talks)", "export controls?", "section 301",
+               "duties"]
+  - name: fiscal_sovereign
+    level: high
+    patterns: ["(treasury|bond|gilt|bund|note|bill)s? auctions?", "\\d+-year auction", "budget (deficit|surplus|bill|statement|plan|talks)s?", "deficit", "government shutdown",
+               "debt ceiling", "credit rating", "downgrade", "bond yields?", "gilts?", "bunds?",
+               "jgbs?", "intervention"]
+  - name: megacap_earnings
+    level: medium
+    patterns: ["earnings", "results", "quarterly (profit|revenue|sales)", "guidance",
+               "nvidia", "microsoft", "apple", "amazon", "alphabet", "google", "meta", "tesla",
+               "broadcom"]

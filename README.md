@@ -74,6 +74,20 @@ repeated by one) is a single row with a source count; click it to see every
 headline. A repeat never appears as a new row. Rows are tagged with the
 instruments they concern; "Focus only" hides the rest. The top bar counts down
 to the next scheduled high-impact event and "This week" lists them all.
+
+**Signal feed and scores.** Every story gets an importance score from 0 to 100
+(source, topic, novelty, how many outlets carried it within 15 minutes, and
+how much its tagged instruments moved 5 and 30 minutes later compared with
+their usual move). Stories at or above the threshold (60) form the signal
+feed; everything else is under "All headlines" (collapsed). Weights, topics
+and the threshold are in `config/scoring.yaml` (restart to apply; recent
+stories are re-scored at start). Price moves come from Yahoo's free, delayed
+chart data and are shown next to the tags (green up, red down; yields in bp).
+
+**Feedback.** Each row has "useful" and "noise" buttons (click again to undo).
+<http://localhost:8000/summary> shows the last 7 days per source and per topic,
+so you can adjust `config/scoring.yaml`.
+
 Print next week's events: `.venv/bin/python -m meridian.events`. Scheduled
 events are typed in by hand in `config/events.yaml` (with their official
 source) or fetched daily from official machine-readable calendars.

@@ -15,12 +15,14 @@ def build_pipeline(db):
     """Story matching with the local embedding model (falls back to word hashing)."""
     from .embed import make_embedder
     from .pipeline import Pipeline
+    from .scoring import load_scoring
     from .stories import load_match_config
     from .tagging import load_instruments
 
     cfg = load_match_config(CONFIG_DIR / "matching.yaml")
     instruments = load_instruments(CONFIG_DIR / "instruments.yaml")
-    return Pipeline(db, make_embedder(cfg.model, ROOT / "models"), instruments, cfg)
+    return Pipeline(db, make_embedder(cfg.model, ROOT / "models"), instruments, cfg,
+                    load_scoring(CONFIG_DIR / "scoring.yaml"))
 
 
 def setup_logging() -> None:

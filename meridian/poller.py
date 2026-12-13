@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -43,9 +43,12 @@ def headline_event(h: StoredHeadline) -> dict:
     }
 
 
-def story_event(s: StoryView, new: bool | None = None) -> dict:
+def story_event(s: StoryView, new: bool | None = None, threshold: int | None = None,
+                since: datetime | None = None) -> dict:
     """One story row. `new` is False when the story already existed: the page
-    updates that row in place and nothing is announced as new."""
+    updates that row in place and nothing is announced as new. `signal`: the
+    row belongs in the signal feed (score at or above the threshold, first
+    seen at or after `since`)."""
     return {
         "type": "story", "id": s.max_headline_id, "story": s.id,
         "new": (s.headline_count == 1) if new is None else new,
@@ -54,6 +57,12 @@ def story_event(s: StoryView, new: bool | None = None) -> dict:
         "headlines": [{"outlet": h.outlet, "title": h.title, "url": h.url, "time": fmt_zurich(h.seen)}
                       for h in s.headlines],
         "tags": [{"id": t.id, "tier": t.tier} for t in s.tags],
+        "score": s.score,
+        "signal": threshold is None or (s.score is not None and s.score >= threshold
+                                         and (since is None or s.first_seen >= since)),
+        "moves": [{"id": r.instrument_id, "label": r.label, "up": r.after > r.base,
+                   "down": r.after < r.base, "minutes": r.minutes} for r in s.reactions],
+        "feedback": s.feedback,
     }
 
 
@@ -74,6 +83,8 @@ class Poller:
         self.client: httpx.AsyncClient | None = None
         self._running: set[asyncio.Task] = set()
         self.pipeline = None  # set by the app: groups headlines into stories
+        self.threshold: int | None = None  # signal threshold, set with the pipeline
+        self.feed_hours: int | None = None  # the signal feed's time span
         self._publish_lock = asyncio.Lock()  # live events go out in id order
 
     async def poll(self, cfg: SourceConfig) -> None:
@@ -135,7 +146,8 @@ class Poller:
                 views = [v for v in (self.db.get_story(sid) for sid in changed) if v is not None]
                 for v in sorted(views, key=lambda v: v.max_headline_id):
                     is_new = all(h.id in fresh for h in v.headlines)
-                    self.bus.publish(story_event(v, new=is_new))
+                    since = utcnow() - timedelta(hours=self.feed_hours) if self.feed_hours else None
+                    self.bus.publish(story_event(v, new=is_new, threshold=self.threshold, since=since))
                 return
         for h in sorted(new, key=lambda h: h.seen):
             self.bus.publish(headline_event(h))
