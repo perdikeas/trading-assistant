@@ -5,6 +5,7 @@
   const allList = document.getElementById("all");  // below the threshold (stories page only)
   const statusList = document.getElementById("status");
   const live = document.getElementById("live");
+  const liveDot = document.getElementById("live-dot");
   const MAX_ROWS = 300;  // same as the server-rendered page
 
   function safeHref(url) {
@@ -58,11 +59,17 @@
     return a;
   }
 
+  const ALERT_SCORE = Number(document.body.dataset.alertScore) || 0;
+
   function renderStory(li, s) {
     const wasOpen = li.querySelector("details") && li.querySelector("details").open;
     li.replaceChildren();
     const t = el("time", null, s.time);
     t.dateTime = s.time_utc || "";
+    const body = el("div", "body");
+    const head = link(s.url, s.title);
+    head.classList.add("head");
+    const meta = el("div", "meta");
     const tags = el("span", "tags");
     let focus = false;
     const ids = [];
@@ -80,7 +87,7 @@
     const det = el("details");
     det.open = !!wasOpen;
     const n = Number(s.sources) || 0, c = Number(s.count) || 0;
-    det.append(el("summary", "muted", n + (n === 1 ? " source" : " sources") +
+    det.append(el("summary", "src", n + (n === 1 ? " source" : " sources") +
                   (c > n ? " · " + c + " headlines" : "")));
     const ul = el("ul", "members");
     for (const h of s.headlines || []) {
@@ -89,15 +96,38 @@
       ul.append(m);
     }
     det.append(ul);
-    const moves = el("span", "moves");
-    for (const m of s.moves || []) {
-      const x = el("span", "move" + (m.up ? " up" : (m.down ? " down" : "")), m.id + " " + m.label);
-      x.title = Number(m.minutes) + " min after first seen (delayed data)";
-      moves.append(x);
+    meta.append(tags, det);
+    body.append(head, meta);
+    if (s.why_text) {  // model output and code-decided directions: text only, labelled
+      const w = el("div", "why");
+      w.append(el("span", "k", "interpretation:"), " ", el("span", "wt", String(s.why_text)));
+      for (const d of s.why_moves || []) {
+        const chip = el("span", "dir" + (d.gone ? " gone" : ""), String(d.id) + (d.dir === "up" ? " ▲" : " ▼"));
+        chip.title = d.gone ? "market disagreed" : "textbook reaction to the stated surprise";
+        w.append(" ", chip);
+      }
+      if (s.why_note) w.append(" ", el("span", "note", "(" + String(s.why_note) + ")"));
+      body.append(w);
     }
-    if ((s.moves || []).length) moves.append(el("span", "muted delayed", "delayed"));
-    const score = el("span", "score muted", s.score === null || s.score === undefined ? "–" : String(Number(s.score)));
+    if ((s.moves || []).length) {
+      const moves = el("div", "moves");
+      for (const m of s.moves) {
+        const x = el("span", "move" + (m.up ? " up" : (m.down ? " down" : "")));
+        x.append(el("span", "dim", String(m.id)), " " + String(m.label));
+        x.title = Number(m.minutes) + " min after first seen (delayed data)";
+        moves.append(x);
+      }
+      moves.append(el("span", "dim delayed", "since first seen · delayed"));
+      body.append(moves);
+    }
+    const side = el("div", "side");
+    const hasScore = !(s.score === null || s.score === undefined);
+    const score = el("span", "score", hasScore ? String(Number(s.score)) : "–");
     score.title = "importance score";
+    const meter = el("span", "meter" + (hasScore && ALERT_SCORE && Number(s.score) >= ALERT_SCORE ? " alert" : ""));
+    for (let i = 0; i < 10; i++) meter.append(el("i", hasScore && Number(s.score) >= (i + 1) * 10 - 5 ? "on" : null));
+    side.append(score, meter);
+    if (s.alerted) side.append(el("span", "alert-mark", "alert sent"));
     const fb = el("span", "fb");
     for (const v of ["useful", "noise"]) {
       const b = el("button", s.feedback === v ? "on" : null, v);
@@ -105,15 +135,10 @@
       b.dataset.verdict = v;
       fb.append(b);
     }
+    side.append(fb);
+    li.classList.toggle("alerted", !!s.alerted);
     li.dataset.signal = s.signal ? "1" : "0";
-    li.append(t, " ", link(s.url, s.title), " ");
-    if (s.why) {  // model output: text only, labelled as interpretation
-      const w = el("div", "why");
-      w.append(el("span", "muted", "interpretation:"), " " + String(s.why));
-      if (s.why_note) w.append(" ", el("span", "muted", "(" + String(s.why_note) + ")"));
-      li.append(w);
-    }
-    li.append(tags, moves, score, fb, det);
+    li.append(t, body, side);
   }
 
   function emptyRow(list) {
@@ -240,9 +265,10 @@
 
   function connect() {
     const es = new EventSource("/stream?after=" + lastId);
-    es.onopen = function () { live.textContent = "live"; };
+    es.onopen = function () { live.textContent = "live"; if (liveDot) liveDot.classList.add("on"); };
     es.onerror = function () {
       live.textContent = "reconnecting…";
+      if (liveDot) liveDot.classList.remove("on");
       // The browser retries by itself unless the server refused (e.g. 503):
       // then the stream is closed for good, so start a new one later.
       if (es.readyState === EventSource.CLOSED) setTimeout(connect, 30000);
@@ -288,7 +314,29 @@
       });
   }
 
+  function until(ms) {
+    const s = Math.floor(ms / 1000);
+    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600);
+    const m = Math.floor(s % 3600 / 60), sec = s % 60;
+    const pad = function (n) { return String(n).padStart(2, "0"); };
+    return d ? d + "d " + pad(h) + "h" : pad(h) + ":" + pad(m) + ":" + pad(sec);
+  }
+
+  const clock = document.getElementById("clock");
+  let clockFmt = null;
+  try {
+    clockFmt = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit", second: "2-digit"});
+  } catch (e) { clockFmt = null; }
+
   function tick() {
+    if (clock && clockFmt) clock.textContent = clockFmt.format(new Date());
+    for (const row of document.querySelectorAll("#week .ev[data-when]")) {
+      const ms = Date.parse(row.dataset.when) - Date.now();
+      const out = row.querySelector(".cd");
+      if (isNaN(ms) || !out) continue;
+      out.textContent = ms > 0 ? until(ms) : (ms > -3600000 ? "now" : "");
+      row.classList.toggle("past", ms <= -3600000);
+    }
     if (!cd || !left || !cd.dataset.when) return;
     const ms = Date.parse(cd.dataset.when) - Date.now();
     if (isNaN(ms)) return;
@@ -299,12 +347,66 @@
       if (ms < -60000 && !cd.dataset.fetching) refreshNext();
       return;
     }
-    const s = Math.floor(ms / 1000);
-    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600);
-    const m = Math.floor(s % 3600 / 60), sec = s % 60;
-    const pad = function (n) { return String(n).padStart(2, "0"); };
-    left.textContent = "in " + (d ? d + "d " : "") + pad(h) + ":" + pad(m) + ":" + pad(sec);
+    left.textContent = until(ms);
   }
   tick();
   setInterval(tick, 1000);
+
+  // Markets: values, changes and sparklines from the server once a minute.
+  const SPARK_OK = /^[0-9., ]*$/;
+  function updateQuote(r) {
+    for (const node of document.querySelectorAll('[data-q="' + CSS.escape(String(r.id)) + '"]')) {
+      const v = node.querySelector(".v"), c = node.querySelector(".c");
+      const changed = v && v.textContent !== String(r.value);
+      if (v) v.textContent = String(r.value);
+      if (c) c.textContent = r.change ? String(r.change) : "";
+      node.classList.toggle("up", r.dir === "up");
+      node.classList.toggle("down", r.dir === "down");
+      node.title = String(r.fresh_label || "");
+      const f = node.querySelector(".fresh");
+      if (f) f.className = "fresh " + String(r.fresh || "").replace(/[^a-z]/g, "");
+      const tag = node.querySelector(".f");
+      if (tag) tag.textContent = String(r.fresh || "");
+      const line = node.querySelector(".spark polyline");
+      if (line && typeof r.spark === "string" && SPARK_OK.test(r.spark)) line.setAttribute("points", r.spark);
+      if (changed) {
+        node.classList.remove("flash");
+        void node.offsetWidth;  // restart the animation
+        node.classList.add("flash");
+      }
+    }
+  }
+  function refreshMarkets() {
+    fetch("/api/markets", {cache: "no-store"})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return;
+        for (const r of d.focus || []) updateQuote(r);
+        for (const g of d.groups || []) for (const r of g.rows || []) updateQuote(r);
+        for (const r of d.spreads || []) updateQuote(r);
+      })
+      .catch(function () {});
+  }
+  setInterval(refreshMarkets, 60000);
+
+  // Markets groups remember being open (this browser only).
+  for (const g of document.querySelectorAll("details.group[data-group]")) {
+    const key = "meridian.open." + g.dataset.group;
+    try { if (localStorage.getItem(key) === "1") g.open = true; } catch (e) { /* storage off */ }
+    g.addEventListener("toggle", function () {
+      try { localStorage.setItem(key, g.open ? "1" : "0"); } catch (e) { /* storage off */ }
+    });
+  }
+
+  // Phone: one column at a time.
+  const tabs = document.getElementById("tabs");
+  if (tabs) {
+    tabs.addEventListener("click", function (ev) {
+      const b = ev.target.closest("button[data-tab]");
+      if (!b) return;
+      for (const x of tabs.querySelectorAll("button")) x.classList.toggle("on", x === b);
+      for (const sec of document.querySelectorAll(".grid > .col")) sec.classList.toggle("show", sec.id === b.dataset.tab);
+      window.scrollTo(0, 0);
+    });
+  }
 })();

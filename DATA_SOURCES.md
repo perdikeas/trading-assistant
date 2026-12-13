@@ -38,13 +38,13 @@ automated clients for contact details, which we don't send), EIA "This Week in
 Petroleum" RSS (stale), EIA weekly petroleum status (no RSS), US Treasury press
 releases (no RSS found), Eurostat news feed (too noisy).
 
-Not yet added (later steps): official bond-yield sources.
+Official bond yields: see "Markets panel" below (step 5).
 
 ## Local model and alerts (step 4)
 
 | id | What | URL | Terms | When | Status |
 |---|---|---|---|---|---|
-| ollama | Ollama, local model (default qwen2.5:3b, Apache 2.0) | http://127.0.0.1:11434 (this computer only; other hosts are refused) | Free, open source, runs locally | Once per signal story | ✅ OK (checked 2026-12-13) |
+| ollama | Ollama, local model (default qwen2.5:7b, Apache 2.0) | http://127.0.0.1:11434 (this computer only; other hosts are refused) | Free, open source, runs locally | Once per signal story | ✅ OK (checked 2026-12-13) |
 | telegram | Telegram Bot API (alerts out, nothing read) | https://api.telegram.org/bot…/sendMessage | Free | At most once per story ≥ 80 | ⏸ until `TELEGRAM_*` set in `.env` |
 
 ## Prices (price reaction, step 3)
@@ -59,6 +59,35 @@ context instrument) all return 1-minute data. AUDUSD=X and NZDUSD=X come as
 5- or 30-minute reaction. ^V2TX (VSTOXX) returns 404 and was removed; yields
 outside the US (DE, UK, JP ...) have no free intraday ticker. Linked groups
 (baskets of stocks) are not used for reactions. Prices are shown as delayed.
+
+## Markets panel and top bar (step 5)
+
+Quotes and yields are kept in memory (not in the database) and shown with
+their source and freshness: **delayed** (Yahoo, current session), **closed**
+(last Yahoo value, market shut), **end of day** (official daily value),
+**monthly** (official monthly average) or **unavailable** (with the reason).
+Everything below is free, keyless and fetched with the honest User-Agent.
+
+| id | What | URL | Terms (as far as found) | Interval | Status |
+|---|---|---|---|---|---|
+| quotes | Yahoo Finance batch "spark" data (last, previous close, 15-min sparkline) | https://query1.finance.yahoo.com/v8/finance/spark?symbols=…&range=5d&interval=15m | Unofficial, free, no key; personal use; delayed | Every 2 min, 20 symbols per request (5 requests for all instruments incl. linked stocks) | ✅ OK (checked 2026-12-13, 88 tickers) |
+| ust | US Treasury daily par yield curve (3M, 2Y, 5Y, 10Y, 20Y, 30Y) | https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}&page&_format=csv | US government data, public domain | Every 6 h | ✅ OK |
+| boc | Bank of Canada Valet, 10Y benchmark bond yield | https://www.bankofcanada.ca/valet/observations/BD.CDN.10YR.DQ.YLD/json?recent=30 | Free reuse with attribution | Every 6 h | ✅ OK |
+| bundesbank | Bundesbank, 10Y federal securities yield (daily) | https://api.statistiken.bundesbank.de/rest/data/BBSIS/D.I.ZAR.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A?format=csv&lastNObservations=30 | Free reuse with attribution | Every 6 h | ✅ OK |
+| boe | Bank of England database, 10Y nominal par yield (IUDMNZC) | https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=…&Dateto=now&SeriesCodes=IUDMNZC&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N | Free reuse with attribution | Every 6 h | ✅ OK (published with a lag of a few days) |
+| mof | Japan Ministry of Finance, JGB yields (current month) | https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv | Public data licence (attribution) | Every 6 h | ✅ OK |
+| ecb | ECB long-term interest rates, France / Italy / Germany 10Y (monthly averages) | https://data-api.ecb.europa.eu/service/data/IRS/M.DE+FR+IT.L.L40.CI.0000.EUR.N.Z?format=csvdata&lastNObservations=6 | Free reuse with source cited | Every 6 h | ✅ OK |
+
+Yahoo wins whenever it has a quote (US 10Y, 5Y, 30Y, 3M; shown as "closed" with its time when the market is shut); the official
+series fill the yields with no free intraday ticker. **Unavailable** (shown
+with the reason, never guessed): Swiss 10Y (the SNB data portal has not been
+updated since 2025), Australian 10Y (RBA, HTTP 403 to automated readers), New
+Zealand 10Y (RBNZ, HTTP 403). France and Italy have no free daily source
+without a key, so OAT–Bund and BTP–Bund use the ECB monthly averages.
+
+Spreads (in bp, only on a date both legs share; change vs the previous common
+date): US 2s10s and US–Bund 10Y (end of day), US–JGB 10Y (end of day),
+OAT–Bund and BTP–Bund (monthly).
 
 ## Events calendar sources
 

@@ -65,6 +65,9 @@ def story_event(s: StoryView, new: bool | None = None, threshold: int | None = N
         "feedback": s.feedback,
         "why": s.why_line,
         "why_note": ("market disagreed: " + ", ".join(bad)) if (bad := s.market_disagreed()) else None,
+        "why_text": s.why,
+        "why_moves": [{"id": i, "dir": w, "gone": i in bad} for i, w in s.why_moves.items()],
+        "alerted": s.alert_status == "sent",
     }
 
 

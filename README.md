@@ -112,6 +112,18 @@ files every stored headline into stories; later starts load it from disk. If
 the model can't be loaded, a simpler word-matching fallback is used and the log
 says so.
 
+**Layout.** The top bar shows the Zurich clock, a countdown to the next
+high-impact event and the focus instruments (last value, change today and a
+small chart; each says "delayed", "closed", "eod" or "unavailable"). Below are three
+columns: markets (collapsed groups: indices, commodities, FX and crypto,
+yields in bp, gauges, linked stocks, and spreads), the signal feed, and this
+week's events with today's counts and the source status. On a phone the
+columns become tabs at the bottom (signals, markets, events). Hover a market
+row to see its source and time; a dot marks freshness (amber = delayed,
+grey = end of day / closed, ring = monthly, dashed = unavailable). Quotes
+refresh every 2 minutes, official yields every 6 hours; see
+`DATA_SOURCES.md`.
+
 The page shows one row per story: the same news from several outlets (or
 repeated by one) is a single row with a source count; click it to see every
 headline. A repeat never appears as a new row. Rows are tagged with the

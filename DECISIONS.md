@@ -349,7 +349,35 @@ arrive about half a minute later). Set in `config/assistant.yaml`.
 
 ### Next
 
-Commit step 4 on approval; then step 5.
+Committed as 73b5f84; then step 5.
+
+## 2026-12-13 — Step 5: top bar, markets panel, spreads, new look
+
+- **Look**: inspired by the layout of a private reference design (not in the
+  repo), with MERIDIAN's own colours: graphite panels,
+  high-contrast text, one amber accent; green and red only for price moves.
+  No external fonts, images or scripts; CSP unchanged (no inline code).
+- **Quotes** come from Yahoo's batch "spark" endpoint (20 symbols per call,
+  every 2 minutes) instead of one call per ticker: 5 calls cover all 88
+  tickers. No new dependency. Kept in memory only; a failed refresh keeps the
+  last values and shows in the status list.
+- **Yields without a free intraday ticker** use official end-of-day data
+  (US Treasury, Bank of Canada, Bundesbank, Bank of England, Japan MoF),
+  fetched every 6 hours. France and Italy: ECB monthly averages only (Banque
+  de France needs a key, Banca d'Italia has no simple daily series), so
+  OAT–Bund and BTP–Bund are monthly and labelled so.
+- **Unavailable**: Swiss 10Y (SNB portal stale since 2025), Australian and New
+  Zealand 10Y (RBA/RBNZ answer 403 to automated readers). Shown as
+  unavailable with the reason; we don't pretend with a browser User-Agent.
+- **Spreads** only on dates both legs share (US 2s10s, US–Bund, US–JGB,
+  OAT–Bund, BTP–Bund); never mixing a live Yahoo leg with an official leg.
+- **Sparklines** are drawn on the server as SVG point lists; the page script
+  accepts only digits, commas, dots and spaces for them.
+
+### Next
+
+This was the last build step in the brief (section 10). Next: tune the look
+and the scoring from daily use and feedback.
 
 ## Open questions
 

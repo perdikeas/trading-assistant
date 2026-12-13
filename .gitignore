@@ -49,3 +49,6 @@ htmlcov/
 .vscode/
 *.swp
 .DS_Store
+
+# private reference documents (never publish)
+AION-Project-Master-Prompt.pdf

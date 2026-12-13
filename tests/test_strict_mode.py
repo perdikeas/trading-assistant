@@ -111,12 +111,15 @@ def test_market_check_reaches_page_and_live_event(tmp_path, monkeypatch):
         d = app.state.db
         sid = story(d, "US CPI hotter than expected")
         d.set_why(sid, "US inflation above expectations", "ok", {"us10y": "up"})
-        assert "US inflation above expectations → us10y up." in c.get("/").text
+        page = c.get("/").text
+        assert "US inflation above expectations" in page and "us10y ▲" in page and "dir gone" not in page
         d.add_reaction(sid, "us10y", 5, 4.0, 3.9, 2.0)
         html = c.get("/").text
         ev = story_event(d.get_story(sid))
-    assert "→ us10y up" not in html and "(market disagreed: us10y)" in html
+    assert '<span class="dir gone"' in html and "(market disagreed: us10y)" in html
     assert ev["why"] == "US inflation above expectations" and ev["why_note"] == "market disagreed: us10y"
+    assert ev["why_text"] == "US inflation above expectations"
+    assert ev["why_moves"] == [{"id": "us10y", "dir": "up", "gone": True}] and ev["alerted"] is False
 
 
 def test_stored_moves_that_are_malformed_count_as_none(db):

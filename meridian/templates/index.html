@@ -4,108 +4,184 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
 <title>MERIDIAN</title>
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/app.js" defer></script>
 </head>
-<body data-last-id="{{ last_id }}">
-<header>
-  <span class="brand">MERIDIAN</span>
-  <span class="muted">All headlines · times Europe/Zurich</span>
+<body data-last-id="{{ last_id }}" data-alert-score="{{ alert_score or '' }}">
+{% macro spark(points) %}<svg class="spark" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ points }}"/></svg>{% endmacro %}
+<header class="top">
+  <div class="brand"><span class="pulse" id="live-dot"></span><b>MERIDIAN</b></div>
+  <div class="cell"><span class="label">Zurich</span><span class="clock mono" id="clock">{{ now_zurich }}</span></div>
   {% set nx = events.next %}
-  <span id="countdown" data-when="{{ nx.when if nx else '' }}" data-name="{{ nx.name if nx else '' }}">
-    {% if nx %}<span class="ev-name">{{ nx.economy }} · {{ nx.name }}</span>
-    <span class="muted ev-when">{{ events.next_label }}</span> <span id="countdown-left" class="tabular"></span>
+  <div class="cell ev-cell" id="countdown" data-when="{{ nx.when if nx else '' }}" data-name="{{ nx.name if nx else '' }}">
+    <span class="label">Next high-impact</span>
+    {% if nx %}<span class="ev-line"><span class="ev-name">{{ nx.economy }} · {{ nx.name }}</span>
+    <span class="dim ev-when">{{ events.next_label }}</span> <span id="countdown-left" class="countdown mono"></span></span>
     {% elif events.error %}<span class="warn">Events calendar unavailable</span>
     {% else %}<span class="muted">No upcoming timed event</span>{% endif %}
-  </span>
-  <span id="live" class="muted">connecting…</span>
+  </div>
+  <div class="strip" id="strip">
+  {% for r in markets.focus %}
+    <div class="chip q {{ r.dir }}" data-q="{{ r.id }}" title="{{ r.fresh_label }}">
+      <span class="n">{{ r.id | upper }}</span><span class="f">{{ r.fresh }}</span>
+      <span class="v mono">{{ r.value }}</span><span class="c mono">{{ r.change or '' }}</span>
+      {{ spark(r.spark) }}
+    </div>
+  {% endfor %}
+  </div>
+  <div class="cell live-cell"><span id="live" class="dim mono">connecting…</span></div>
 </header>
-<main>
-  <section id="week">
-    <h2>This week <span class="muted">high-impact events · Europe/Zurich</span></h2>
-    {% if events.error %}
-    <p class="warn">Events calendar unavailable: {{ events.error }}</p>
-    {% endif %}
-    <ul>
-    {% for e in events.week %}
-      <li>
-        <span class="day">{{ e.day_label }}</span>
-        <span class="tabular">{{ e.zurich }}</span>
-        <span class="econ">{{ e.economy }}</span>
-        <a href="{{ e.source }}" target="_blank" rel="noopener noreferrer" title="Source: {{ e.source }}">{{ e.name }}</a>
-        <span class="muted tags">{{ e.instruments | join(" ") }}</span>
-      </li>
-    {% else %}
-      {% if not events.error %}<li class="muted">No scheduled high-impact events in the next 7 days.</li>{% endif %}
-    {% endfor %}
-    </ul>
+
+<main class="grid">
+  <section id="tab-markets" class="col">
+    <div class="panel sticky">
+      <header><span class="label">Markets</span><span class="right">delayed or end of day</span></header>
+      <div id="markets">
+      {% for g in markets.groups %}
+        <details class="group" data-group="{{ g.id }}">
+          <summary><span class="label">{{ g.name }}</span><span class="caret">▸</span></summary>
+          {% for r in g.rows %}
+          <div class="mrow q {{ r.dir }}" data-q="{{ r.id }}" title="{{ r.fresh_label }}">
+            <span class="name"><i class="fresh {{ r.fresh }}"></i>{{ r.name }}</span>
+            <span class="v mono">{{ r.value }}</span><span class="c mono">{{ r.change or '' }}</span>{{ spark(r.spark) }}
+          </div>
+          {% endfor %}
+        </details>
+      {% endfor %}
+        <details class="group spreads" data-group="spreads">
+          <summary><span class="label">Spreads</span><span class="caret">▸</span></summary>
+          {% for r in markets.spreads %}
+          <div class="mrow q {{ r.dir }}" data-q="{{ r.id }}" title="{{ r.fresh_label }}">
+            <span class="name"><i class="fresh {{ r.fresh }}"></i>{{ r.name }}</span>
+            <span class="v mono">{{ r.value }}</span><span class="c mono">{{ r.change or '' }}</span>
+          </div>
+          {% endfor %}
+        </details>
+      </div>
+    </div>
   </section>
+
   {% macro story_row(s, signal) %}
-    <li class="story" data-story="{{ s.id }}" data-signal="{{ 1 if signal else 0 }}" data-focus="{{ 1 if s.tags | selectattr('tier', 'equalto', 'focus') | list else 0 }}" data-tags="{{ s.tags | map(attribute='id') | join(' ') }}">
+    <li class="story{{ ' alerted' if s.alert_status == 'sent' else '' }}" data-story="{{ s.id }}" data-signal="{{ 1 if signal else 0 }}" data-focus="{{ 1 if s.tags | selectattr('tier', 'equalto', 'focus') | list else 0 }}" data-tags="{{ s.tags | map(attribute='id') | join(' ') }}">
       <time datetime="{{ s.first_seen | iso }}">{{ s.first_seen | zurich }}</time>
-      <a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.title }}</a>
-      {% if s.why_line %}{% set bad = s.market_disagreed() %}<div class="why"><span class="muted">interpretation:</span> {{ s.why_line }}{% if bad %} <span class="muted">(market disagreed: {{ bad | join(', ') }})</span>{% endif %}</div>{% endif %}
-      <span class="tags">{% for t in s.tags %}<button type="button" class="tag" data-tier="{{ t.tier }}" data-tag="{{ t.id }}">{{ t.id }}</button>{% endfor %}</span>
-      <span class="moves">{% for r in s.reactions %}<span class="move {{ 'up' if r.after > r.base else ('down' if r.after < r.base else '') }}" title="{{ r.minutes }} min after first seen (delayed data)">{{ r.instrument_id }} {{ r.label }}</span>{% endfor %}{% if s.reactions %}<span class="muted delayed">delayed</span>{% endif %}</span>
-      <span class="score muted" title="importance score">{{ s.score if s.score is not none else '–' }}</span>
-      <span class="fb">{% for v in ("useful", "noise") %}<button type="button" data-verdict="{{ v }}" class="{{ 'on' if s.feedback == v else '' }}">{{ v }}</button>{% endfor %}</span>
-      <details>
-        <summary class="muted">{{ s.source_count | plural("source") }}{% if s.headline_count > s.source_count %} · {{ s.headline_count }} headlines{% endif %}</summary>
-        <ul class="members">
-        {% for h in s.headlines %}
-          <li><time>{{ h.seen | zurich }}</time> <span class="outlet">{{ h.outlet }}</span>
-            <a href="{{ h.url }}" target="_blank" rel="noopener noreferrer">{{ h.title }}</a></li>
+      <div class="body">
+        <a class="head" href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.title }}</a>
+        <div class="meta">
+          <span class="tags">{% for t in s.tags %}<button type="button" class="tag" data-tier="{{ t.tier }}" data-tag="{{ t.id }}">{{ t.id }}</button>{% endfor %}</span>
+          <details>
+            <summary class="src">{{ s.source_count | plural("source") }}{% if s.headline_count > s.source_count %} · {{ s.headline_count }} headlines{% endif %}</summary>
+            <ul class="members">
+            {% for h in s.headlines %}
+              <li><time>{{ h.seen | zurich }}</time> <span class="outlet">{{ h.outlet }}</span>
+                <a href="{{ h.url }}" target="_blank" rel="noopener noreferrer">{{ h.title }}</a></li>
+            {% endfor %}
+            </ul>
+          </details>
+        </div>
+        {% if s.why %}{% set bad = s.market_disagreed() %}
+        <div class="why"><span class="k">interpretation:</span> <span class="wt">{{ s.why }}</span>
+          {%- for iid, way in s.why_moves.items() %} <span class="dir{{ ' gone' if iid in bad else '' }}" title="{{ 'market disagreed' if iid in bad else 'textbook reaction to the stated surprise' }}">{{ iid }} {{ '▲' if way == 'up' else '▼' }}</span>{% endfor %}
+          {%- if bad %} <span class="note">(market disagreed: {{ bad | join(', ') }})</span>{% endif %}</div>
+        {% endif %}
+        {% if s.reactions %}
+        <div class="moves">{% for r in s.reactions %}<span class="move {{ 'up' if r.after > r.base else ('down' if r.after < r.base else '') }}" title="{{ r.minutes }} min after first seen (delayed data)"><span class="dim">{{ r.instrument_id }}</span> {{ r.label }}</span>{% endfor %}<span class="dim delayed">since first seen · delayed</span></div>
+        {% endif %}
+      </div>
+      <div class="side">
+        <span class="score" title="importance score">{{ s.score if s.score is not none else '–' }}</span>
+        <span class="meter{{ ' alert' if alert_score and s.score is not none and s.score >= alert_score else '' }}">{% for n in range(10) %}<i class="{{ 'on' if s.score is not none and s.score >= (n + 1) * 10 - 5 else '' }}"></i>{% endfor %}</span>
+        {% if s.alert_status == 'sent' %}<span class="alert-mark">alert sent</span>{% endif %}
+        <span class="fb">{% for v in ("useful", "noise") %}<button type="button" data-verdict="{{ v }}" class="{{ 'on' if s.feedback == v else '' }}">{{ v }}</button>{% endfor %}</span>
+      </div>
+    </li>
+  {% endmacro %}
+
+  <section id="tab-signals" class="col show">
+    {% if stories is not none %}
+    <div class="panel">
+      <header><span class="label">Signal feed</span><span class="right">score ≥ {{ threshold }} · last {{ feed_hours }} h</span></header>
+      <div class="filters" id="filters" hidden>
+        <button type="button" data-filter="all" class="on">all</button>
+        <button type="button" data-filter="focus">focus</button>
+        {% for r in markets.focus %}<button type="button" data-filter="tag:{{ r.id }}">{{ r.id }}</button>{% endfor %}
+        <span id="tag-filter" class="dim" hidden></span>
+      </div>
+      <ul id="feed" class="stories" data-hours="{{ feed_hours }}">
+      {% for s in stories %}{{ story_row(s, true) }}{% else %}
+        <li class="empty muted">Nothing important in the last {{ feed_hours }} hours.</li>
+      {% endfor %}
+      </ul>
+    </div>
+    <div class="panel">
+      <details id="all-section">
+        <summary><span class="label">All headlines</span><span class="right">below the threshold ▸</span></summary>
+        <ul id="all" class="stories">
+        {% for s in rest %}{{ story_row(s, false) }}{% else %}
+          <li class="empty muted">No headlines yet. Sources are being polled…</li>
         {% endfor %}
         </ul>
       </details>
-    </li>
-  {% endmacro %}
-  {% if stories is not none %}
-  <div class="filters" id="filters" hidden>
-    <button type="button" data-filter="all" class="on">All</button>
-    <button type="button" data-filter="focus">Focus only</button>
-    <span id="tag-filter" class="muted" hidden></span>
-  </div>
-  <h2>Signal <span class="muted">score {{ "≥" }} threshold · last {{ feed_hours }} hours</span></h2>
-  <ul id="feed" class="stories" data-hours="{{ feed_hours }}">
-  {% for s in stories %}{{ story_row(s, true) }}{% else %}
-    <li class="empty muted">Nothing important in the last {{ feed_hours }} hours.</li>
-  {% endfor %}
-  </ul>
-  <details id="all-section">
-    <summary>All headlines <span class="muted">below the threshold</span></summary>
-    <ul id="all" class="stories">
-    {% for s in rest %}{{ story_row(s, false) }}{% else %}
-      <li class="empty muted">No headlines yet. Sources are being polled…</li>
-    {% endfor %}
-    </ul>
-  </details>
-  {% else %}
-  <ul id="feed">
-  {% for h in headlines %}
-    <li data-id="{{ h.id }}">
-      <time datetime="{{ h.seen | iso }}">{{ h.seen | zurich }}</time>
-      <span class="outlet">{{ h.outlet }}</span>
-      <a href="{{ h.url }}" target="_blank" rel="noopener noreferrer">{{ h.title }}</a>
-    </li>
-  {% else %}
-    <li class="empty muted">No headlines yet. Sources are being polled…</li>
-  {% endfor %}
-  </ul>
-  {% endif %}
+    </div>
+    {% else %}
+    <div class="panel">
+      <header><span class="label">All headlines</span><span class="right">times Europe/Zurich</span></header>
+      <ul id="feed" class="tape">
+      {% for h in headlines %}
+        <li data-id="{{ h.id }}">
+          <time datetime="{{ h.seen | iso }}">{{ h.seen | zurich }}</time>
+          <span class="outlet">{{ h.outlet }}</span>
+          <a href="{{ h.url }}" target="_blank" rel="noopener noreferrer">{{ h.title }}</a>
+        </li>
+      {% else %}
+        <li class="empty muted">No headlines yet. Sources are being polled…</li>
+      {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </section>
+
+  <section id="tab-events" class="col">
+    <div class="panel sticky">
+      <header><span class="label">This week</span><span class="right">high impact · Zurich</span></header>
+      {% if events.error %}<p class="warn pad">Events calendar unavailable: {{ events.error }}</p>{% endif %}
+      <ul id="week">
+      {% for e in events.week %}
+        <li class="ev{{ ' next' if events.next and e.when == events.next.when and e.name == events.next.name else '' }}" data-when="{{ e.when if e.time_known else '' }}">
+          <a href="{{ e.source }}" target="_blank" rel="noopener noreferrer" title="Source: {{ e.source }}"><span class="econ">{{ e.economy }}</span> {{ e.name }}</a>
+          <span class="cd mono"></span>
+          <span class="t mono">{{ e.day_label }} · {{ e.zurich }}</span>
+          <span class="tags">{% for i in e.instruments %}<span>{{ i }}</span>{% endfor %}</span>
+        </li>
+      {% else %}
+        {% if not events.error %}<li class="empty muted">No scheduled high-impact events in the next 7 days.</li>{% endif %}
+      {% endfor %}
+      </ul>
+      {% if stories is not none %}
+      <header class="split"><span class="label">Today</span><span class="right">last {{ feed_hours }} h</span></header>
+      <div class="vitals">
+        <div><span class="big mono" id="n-signals">{{ stories | length }}</span><span class="dim">signal stories</span></div>
+        <div><span class="big mono">{{ stories | selectattr('alert_status', 'equalto', 'sent') | list | length }}</span><span class="dim">alerts sent</span></div>
+      </div>
+      {% endif %}
+      <header class="split"><span class="label">Sources</span><span class="right"><a href="/summary">Feedback summary</a></span></header>
+      <ul id="status">
+      {% for s in sources %}
+        <li class="{{ 'ok' if s.ok else ('fail' if s.consecutive_failures else 'pending') }}" title="{{ s.last_error or '' }}">
+          <span class="dot"></span>{{ s.id }}
+          <span class="muted">{% if s.ok %}{{ s.last_success | zurich }}{% elif s.consecutive_failures %}{{ s.last_error }}{% else %}waiting{% endif %}</span>
+        </li>
+      {% endfor %}
+      </ul>
+    </div>
+  </section>
 </main>
-<footer>
-  <p class="muted"><a href="/summary">Feedback summary</a> · prices delayed (Yahoo)</p>
-  <ul id="status">
-  {% for s in sources %}
-    <li class="{{ 'ok' if s.ok else ('fail' if s.consecutive_failures else 'pending') }}"
-        title="{{ s.last_error or '' }}">
-      <span class="dot"></span>{{ s.id }}
-      <span class="muted">{% if s.ok %}{{ s.last_success | zurich }}{% elif s.consecutive_failures %}{{ s.last_error }}{% else %}waiting{% endif %}</span>
-    </li>
-  {% endfor %}
-  </ul>
-</footer>
+
+<nav class="tabs" id="tabs">
+  <button type="button" data-tab="tab-signals" class="on">signals</button>
+  <button type="button" data-tab="tab-markets">markets</button>
+  <button type="button" data-tab="tab-events">events</button>
+</nav>
 </body>
 </html>

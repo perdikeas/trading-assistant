@@ -22,6 +22,7 @@ from .assistant import TELEGRAM_SOURCE, Assistant, ollama_source
 from .broadcast import Broadcaster
 from .config import CONFIG_DIR, Settings
 from .db import Database
+from .market import MarketBoard, status_sources
 from .poller import Poller, headline_event, status_event, story_event
 from .reactions import SOURCE as PRICE_SOURCE
 from .reactions import ReactionTracker
@@ -39,11 +40,18 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self';
 
 EVENTS_REFRESH = 24 * 3600  # seconds between auto-fills
 PRICE_EVERY = 60  # seconds between price-reaction checks
+QUOTES_EVERY = 120  # seconds between market quote refreshes (top bar, markets panel)
+YIELDS_EVERY = 6 * 3600  # seconds between official end-of-day yield fetches
 SUMMARY_DAYS = 7
 MAX_FEEDBACK_BODY = 256  # bytes
 WEEK_DAYS = 7  # "This week" list: today plus the next 7 days
 
 log = logging.getLogger(__name__)
+
+
+def default_instruments():
+    from .tagging import load_instruments
+    return load_instruments(CONFIG_DIR / "instruments.yaml")
 
 
 def default_calendar() -> ev.Calendar:
@@ -73,8 +81,9 @@ def events_view(loader) -> dict:
 
 def create_app(settings: Settings, start_polling: bool = True,
                calendar_loader=default_calendar, pipeline_factory=None,
-               assistant_config=None) -> FastAPI:
+               assistant_config=None, instruments_loader=default_instruments) -> FastAPI:
     db = Database(settings.db_path)
+    board = MarketBoard(instruments_loader())
     bus = Broadcaster()
     poller = Poller(settings, db, bus)
     pipeline = pipeline_factory(db) if pipeline_factory else None
@@ -97,8 +106,8 @@ def create_app(settings: Settings, start_polling: bool = True,
         extra_sources = [PRICE_SOURCE, ollama_source(why_cfg)]
         if assistant.alerts_on:
             extra_sources.append(TELEGRAM_SOURCE)
-    # price check, local model and alerts show in the status footer like news sources
-    db.sync_sources(settings.sources + extra_sources)
+    # price check, local model, alerts and market data show in the status footer like news sources
+    db.sync_sources(settings.sources + extra_sources + status_sources())
 
     def publish_story(sid: int) -> None:
         v = db.get_story(sid)
@@ -118,6 +127,32 @@ def create_app(settings: Settings, start_polling: bool = True,
         async with httpx.AsyncClient(follow_redirects=False, trust_env=False,
                                      headers={"User-Agent": settings.user_agent}) as client:
             await app.state.assistant.run(client)
+
+    async def refresh_markets():
+        """Quotes every two minutes, official yields every six hours; the page
+        asks for them once a minute. A failure keeps the last values."""
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0), follow_redirects=True,
+                                     headers={"User-Agent": settings.user_agent}) as client:
+            last_yields = None
+            while True:
+                now = utcnow()
+                try:
+                    await board.refresh_quotes(client, db, now)
+                except Exception:  # noqa: BLE001 - keep refreshing
+                    log.exception("market refresh failed")
+                if last_yields is None or (now - last_yields).total_seconds() >= YIELDS_EVERY:
+                    # set first: an unexpected error must not make us ask the
+                    # official sources every two minutes
+                    last_yields = now
+                    try:
+                        await board.refresh_yields(client, db, now)
+                    except Exception:  # noqa: BLE001 - keep refreshing
+                        log.exception("market refresh failed")
+                try:
+                    bus.publish(status_event(db))
+                except Exception:  # noqa: BLE001 - keep refreshing
+                    log.exception("market refresh failed")
+                await asyncio.sleep(QUOTES_EVERY)
 
     async def check_prices():
         """Price reactions of recent stories, once a minute; changed rows are
@@ -151,7 +186,7 @@ def create_app(settings: Settings, start_polling: bool = True,
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        refresher = pricer = helper = None
+        refresher = pricer = helper = marketer = None
         if app.state.pipeline is not None:
             # match against stored stories and file any backlog before polling
             try:
@@ -163,12 +198,13 @@ def create_app(settings: Settings, start_polling: bool = True,
         if start_polling:
             await poller.start()
             refresher = asyncio.create_task(refresh_events())
+            marketer = asyncio.create_task(refresh_markets())
             if app.state.tracker is not None:
                 pricer = asyncio.create_task(check_prices())
             if app.state.assistant is not None:
                 helper = asyncio.create_task(run_assistant())
         yield
-        tasks = [t for t in (refresher, pricer, helper) if t is not None]
+        tasks = [t for t in (refresher, pricer, helper, marketer) if t is not None]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -181,6 +217,7 @@ def create_app(settings: Settings, start_polling: bool = True,
     app.state.pipeline = pipeline
     app.state.tracker = tracker
     app.state.assistant = assistant
+    app.state.board = board
     # Reject requests whose Host header isn't ours (DNS rebinding).
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
@@ -200,10 +237,10 @@ def create_app(settings: Settings, start_polling: bool = True,
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request):
         signal = rest = None
-        feed_hours = 0
+        feed_hours = threshold = alert_score = 0
         if app.state.pipeline is not None:
             cfg = app.state.pipeline.scoring
-            feed_hours = cfg.feed_hours
+            feed_hours, threshold, alert_score = cfg.feed_hours, cfg.threshold, cfg.alert
             since = utcnow() - timedelta(hours=feed_hours)
             signal = db.recent_stories(PAGE_ROWS, min_score=cfg.threshold, since=since)
             rest = db.recent_stories(PAGE_ROWS, not_signal=(cfg.threshold, since))
@@ -217,6 +254,10 @@ def create_app(settings: Settings, start_polling: bool = True,
             "stories": signal,
             "rest": rest,
             "feed_hours": feed_hours,
+            "threshold": threshold,
+            "alert_score": alert_score,
+            "markets": board.view(utcnow()),
+            "now_zurich": utcnow().astimezone(ZURICH).strftime("%H:%M:%S"),
             "last_id": last_id,
             "sources": db.source_statuses(),
             "events": events_view(calendar_loader),
@@ -227,6 +268,10 @@ def create_app(settings: Settings, start_polling: bool = True,
         view = events_view(calendar_loader)
         view.pop("next_label", None)
         return view
+
+    @app.get("/api/markets")
+    async def markets_api():
+        return board.view(utcnow())
 
     @app.get("/api/status")
     async def status():

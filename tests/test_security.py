@@ -94,7 +94,7 @@ def test_key_not_in_stored_last_error(tmp_path, monkeypatch, mode):
             await p.client.aclose()
 
     asyncio.run(go())
-    [st] = db.source_statuses()
+    [st] = [x for x in db.source_statuses() if x.id == FH.id]
     assert st.last_error
     assert DUMMY_KEY not in st.last_error
     assert "http" not in st.last_error.lower().replace("http ", "")  # no URLs
@@ -115,7 +115,7 @@ def test_missing_key_message_is_safe(tmp_path, monkeypatch):
 
     asyncio.run(go())
     assert calls == []  # no request is made without a key
-    assert db.source_statuses()[0].last_error == "FINNHUB_API_KEY not set in .env"
+    assert {x.id: x for x in db.source_statuses()}[FH.id].last_error == "FINNHUB_API_KEY not set in .env"
     db.close()
 
 

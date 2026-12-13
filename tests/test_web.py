@@ -109,10 +109,13 @@ def test_api_status_shape(app, client):
     assert r.status_code == 200
     data = r.json()
     assert data["type"] == "status"
-    assert data["sources"] == [{
+    news = [x for x in data["sources"] if x["id"] == "rss_a"]
+    assert news == [{
         "id": "rss_a", "outlet": "Alpha", "ok": True, "error": None,
         "last_success": "12 Dec 13:00", "failures": 0,
     }]
+    # market data sources are listed too (waiting until their first fetch)
+    assert {"quotes", "ust", "bundesbank"} <= {x["id"] for x in data["sources"]}
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])

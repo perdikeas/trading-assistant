@@ -89,6 +89,22 @@ def no_ollama_or_telegram(monkeypatch):
     monkeypatch.setattr(assistant, "send_telegram", no_send)
 
 
+@pytest.fixture(autouse=True)
+def no_market_network(monkeypatch):
+    """The app's market refresh would call Yahoo and the official yield
+    sources; tests must not. Tests of the board call it with a mock client."""
+    from meridian.market import MarketBoard
+
+    calls = []
+
+    async def no_fetch(self, client, db, now):
+        calls.append(now)
+
+    monkeypatch.setattr(MarketBoard, "refresh_quotes", no_fetch)
+    monkeypatch.setattr(MarketBoard, "refresh_yields", no_fetch)
+    return calls
+
+
 from meridian.alerts import send_telegram as REAL_SEND  # noqa: E402
 from meridian.why import generate as REAL_GENERATE  # noqa: E402
 
