@@ -65,7 +65,7 @@
 
   {% macro story_row(s, signal) %}
     <li class="story{{ ' alerted' if s.alert_status == 'sent' else '' }}" data-story="{{ s.id }}" data-signal="{{ 1 if signal else 0 }}" data-focus="{{ 1 if s.tags | selectattr('tier', 'equalto', 'focus') | list else 0 }}" data-tags="{{ s.tags | map(attribute='id') | join(' ') }}">
-      <time datetime="{{ s.first_seen | iso }}">{{ s.first_seen | zurich }}</time>
+      <time datetime="{{ s.updated | iso }}"{% if s.was_updated %} title="first seen {{ s.first_seen | zurich }}"{% endif %}>{{ s.updated | zurich }}{% if s.was_updated %}<span class="upd">updated</span>{% endif %}</time>
       <div class="body">
         <a class="head" href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.title }}</a>
         <div class="meta">

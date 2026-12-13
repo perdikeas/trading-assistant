@@ -47,19 +47,20 @@ def story_event(s: StoryView, new: bool | None = None, threshold: int | None = N
                 since: datetime | None = None) -> dict:
     """One story row. `new` is False when the story already existed: the page
     updates that row in place and nothing is announced as new. `signal`: the
-    row belongs in the signal feed (score at or above the threshold, first
-    seen at or after `since`)."""
+    row belongs in the signal feed (score at or above the threshold, last
+    updated at or after `since`). `time` is when the story last brought news."""
     return {
         "type": "story", "id": s.max_headline_id, "story": s.id,
         "new": (s.headline_count == 1) if new is None else new,
-        "title": s.title, "url": s.url, "time": fmt_zurich(s.first_seen), "time_utc": to_iso(s.first_seen),
+        "title": s.title, "url": s.url, "time": fmt_zurich(s.updated), "time_utc": to_iso(s.updated),
+        "first_time": fmt_zurich(s.first_seen), "updated": s.was_updated,
         "sources": s.source_count, "count": s.headline_count,
         "headlines": [{"outlet": h.outlet, "title": h.title, "url": h.url, "time": fmt_zurich(h.seen)}
                       for h in s.headlines],
         "tags": [{"id": t.id, "tier": t.tier} for t in s.tags],
         "score": s.score,
         "signal": threshold is None or (s.score is not None and s.score >= threshold
-                                         and (since is None or s.first_seen >= since)),
+                                         and (since is None or s.updated >= since)),
         "moves": [{"id": r.instrument_id, "label": r.label, "up": r.after > r.base,
                    "down": r.after < r.base, "minutes": r.minutes} for r in s.reactions],
         "feedback": s.feedback,

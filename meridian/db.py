@@ -176,6 +176,16 @@ class StoryView:
     alert_status: str | None = None  # None: not alerted; "sent", "quiet", "stale", "failed: ..."
     why_moves: dict[str, str] = field(default_factory=dict)  # code-decided {instrument: up/down}
     all_reactions: list[Reaction] = field(default_factory=list)  # every measured window
+    updated_at: datetime | None = None  # set when a later headline added news
+
+    @property
+    def updated(self) -> datetime:
+        """When the story last brought news: first_seen unless a later headline added some."""
+        return max(self.updated_at or self.first_seen, self.first_seen)
+
+    @property
+    def was_updated(self) -> bool:
+        return self.updated > self.first_seen
 
     def market_disagreed(self) -> list[str]:
         """Instruments whose stated direction the market contradicted: a move
@@ -249,9 +259,12 @@ class Database:
         for name, kind in (("score", "INTEGER"), ("topic", "TEXT"), ("parts", "TEXT"),
                            ("novelty", "REAL NOT NULL DEFAULT 1.0"),
                            ("why", "TEXT"), ("why_status", "TEXT"), ("alert_status", "TEXT"),
-                           ("why_moves", "TEXT")):
+                           ("why_moves", "TEXT"), ("updated", "TEXT")):
             if name not in cols:
                 self._conn.execute(f"ALTER TABLE stories ADD COLUMN {name} {kind}")
+        # when a story last brought news (a new figure or development): ordering and feed window
+        self._conn.execute("UPDATE stories SET updated=first_seen WHERE updated IS NULL")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS idx_stories_updated ON stories(updated)")
         if "why_moves" not in cols and "why" in cols:
             # lines from before strict mode had model-chosen directions: write them again
             self._conn.execute("UPDATE stories SET why=NULL, why_status=NULL")
@@ -452,6 +465,14 @@ class Database:
                     ORDER BY seen, id""", (to_iso(since),)).fetchall()
         return [(r["story_id"], r["title"], bytes(r["embedding"]), from_iso(r["seen"])) for r in rows]
 
+    def story_members(self, story_id: int) -> list[tuple[str, bytes, datetime]]:
+        """(title, embedding, seen) of every filed headline of a story, oldest first."""
+        with self._lock:
+            rows = self._conn.execute(
+                f"""SELECT title, embedding, {SEEN_SQL} AS seen FROM headlines
+                    WHERE story_id=? AND embedding IS NOT NULL ORDER BY seen, id""", (story_id,)).fetchall()
+        return [(r["title"], bytes(r["embedding"]), from_iso(r["seen"])) for r in rows]
+
     def headline_story_ids(self, ids: list[int]) -> dict[int, int | None]:
         out: dict[int, int | None] = {}
         with self._lock:
@@ -475,8 +496,8 @@ class Database:
         (a reader never sees a story without headlines)."""
         with self._lock, self._conn:
             cur = self._conn.execute(
-                "INSERT INTO stories (first_seen, lead_headline_id, novelty) VALUES (?, ?, ?)",
-                (to_iso(h.seen), h.id, novelty))
+                "INSERT INTO stories (first_seen, updated, lead_headline_id, novelty) VALUES (?, ?, ?, ?)",
+                (to_iso(h.seen), to_iso(h.seen), h.id, novelty))
             self._conn.execute("UPDATE headlines SET story_id=?, embedding=? WHERE id=?",
                                (cur.lastrowid, embedding, h.id))
         return cur.lastrowid
@@ -495,9 +516,19 @@ class Database:
         with self._lock, self._conn:
             self._conn.execute("UPDATE headlines SET story_id=?, embedding=? WHERE id=?",
                                (story_id, embedding, headline_id))
+            # a story never updated moves back with it: a new lead is not news
             self._conn.execute(
-                "UPDATE stories SET first_seen=?, lead_headline_id=? WHERE id=? AND first_seen > ?",
-                (to_iso(seen), headline_id, story_id, to_iso(seen)))
+                "UPDATE stories SET first_seen=?, lead_headline_id=?,"
+                " updated=CASE WHEN updated IS NULL OR updated <= first_seen THEN ? ELSE updated END"
+                " WHERE id=? AND first_seen > ?",
+                (to_iso(seen), headline_id, to_iso(seen), story_id, to_iso(seen)))
+
+    def bump_story(self, story_id: int, when: datetime) -> None:
+        """A joining headline brought news: the story moves up to `when`
+        (never back in time)."""
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE stories SET updated=? WHERE id=? AND (updated IS NULL OR updated < ?)",
+                               (to_iso(when), story_id, to_iso(when)))
 
     def add_story_tags(self, story_id: int, tags: dict[str, str]) -> None:
         """Add tags ({instrument id: method}); a keyword tag replaces an embedding one."""
@@ -551,7 +582,9 @@ class Database:
             order = {t.id: n for n, t in enumerate(ts)}
             rs = sorted(reacts[r["id"]].values(), key=lambda x: (order.get(x.instrument_id, 99), x.instrument_id))
             out.append(StoryView(
-                id=r["id"], first_seen=from_iso(r["first_seen"]), title=lead.title, url=lead.url,
+                id=r["id"], first_seen=from_iso(r["first_seen"]),
+                updated_at=from_iso(r["updated"]) if r["updated"] else None,
+                title=lead.title, url=lead.url,
                 headline_count=len(hs), source_count=len({h.outlet for h in hs}),
                 headlines=hs, tags=ts, max_headline_id=max(h.id for h in hs),
                 score=r["score"], topic=r["topic"],
@@ -564,14 +597,15 @@ class Database:
     def recent_stories(self, limit: int = 300, min_score: int | None = None,
                        below: int | None = None, since: datetime | None = None,
                        not_signal: tuple[int, datetime] | None = None) -> list[StoryView]:
-        """Newest first, by when the story first broke. `min_score`: only
+        """Newest first, by when the story last brought news (it broke, or a
+        joining headline added a figure or development). `min_score`: only
         stories scored at least that; `below`: only stories scored under it
-        or not scored yet; `since`: first seen at or after; `not_signal`
+        or not scored yet; `since`: updated at or after; `not_signal`
         (threshold, since): everything not in the signal feed (below the
-        threshold, not scored, or older than `since`)."""
+        threshold, not scored, or last updated before `since`)."""
         where, args = [], []
         if not_signal is not None:
-            where.append("(score IS NULL OR score < ? OR first_seen < ?)")
+            where.append("(score IS NULL OR score < ? OR updated < ?)")
             args += [not_signal[0], to_iso(not_signal[1])]
         if min_score is not None:
             where.append("score >= ?")
@@ -580,11 +614,11 @@ class Database:
             where.append("(score IS NULL OR score < ?)")
             args.append(below)
         if since is not None:
-            where.append("first_seen >= ?")
+            where.append("updated >= ?")
             args.append(to_iso(since))
         sql = "SELECT * FROM stories" + (" WHERE " + " AND ".join(where) if where else "")
         with self._lock:
-            rows = self._conn.execute(sql + " ORDER BY first_seen DESC, id DESC LIMIT ?",
+            rows = self._conn.execute(sql + " ORDER BY updated DESC, id DESC LIMIT ?",
                                       (*args, limit)).fetchall()
             return self._views(rows)
 

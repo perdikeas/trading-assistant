@@ -229,8 +229,8 @@ def test_out_of_range_values_are_dropped():
 
 def test_sources_cover_the_daily_yields_and_name_the_unavailable_ones():
     covered = {iid for src in yields.SOURCES for iid in src.provides}
-    assert {"us2y", "us10y", "ca10y", "de10y", "uk10y", "jp10y", "fr10y", "it10y"} <= covered
-    assert set(yields.UNAVAILABLE) == {"ch10y", "au10y", "nz10y"}
+    assert {"us2y", "us10y", "ca10y", "de10y", "uk10y", "jp10y", "fr10y", "it10y",
+            "ch10y", "au10y", "nz10y"} <= covered
     assert not covered & set(yields.UNAVAILABLE)
     for src in yields.SOURCES:
         url = src.url(date(2026, 12, 13))
@@ -314,7 +314,7 @@ def test_board_view_rows_values_changes_and_freshness():
     assert y["us2y"]["value"] == "4.740%" and y["us2y"]["change"] == "-4.0bp" and y["us2y"]["fresh"] == "eod"
     assert y["us2y"]["fresh_label"] == "US Treasury · end of day 11 Dec"
     assert y["ch10y"]["fresh"] == "unavailable" and y["ch10y"]["value"] == "–"
-    assert "not updated" in y["ch10y"]["fresh_label"]
+    assert y["ch10y"]["fresh_label"] == "unavailable: waiting for OECD"  # its source not loaded yet
     linked = rows(v, "linked")["oil_producers"]
     assert linked["change"] == "+4.00%" and linked["value"] == "avg of 2"  # (10% + -2%) / 2
     assert rows(v, "commodities")["nothing"]["fresh"] == "unavailable"
@@ -403,3 +403,41 @@ def test_refresh_quotes_failure_keeps_old_quotes(real_refresh):
 def test_status_sources_listed_for_the_footer():
     ids = [s.id for s in market.status_sources()]
     assert ids[0] == "quotes" and {"ust", "boc", "bundesbank", "boe", "mof", "ecb"} <= set(ids)
+
+
+OECD_CSV = """STRUCTURE,STRUCTURE_ID,ACTION,REF_AREA,FREQ,MEASURE,UNIT_MEASURE,ACTIVITY,ADJUSTMENT,TRANSFORMATION,TIME_HORIZ,METHODOLOGY,TIME_PERIOD,OBS_VALUE,OBS_STATUS
+DATAFLOW,OECD.SDD.STES:DSD_STES@DF_FINMARK(4.0),I,CHE,M,IRLT,PA,_Z,_Z,_Z,_Z,N,2026-10,0.51,A
+DATAFLOW,OECD.SDD.STES:DSD_STES@DF_FINMARK(4.0),I,CHE,M,IRLT,PA,_Z,_Z,_Z,_Z,N,2026-11,0.58,A
+DATAFLOW,OECD.SDD.STES:DSD_STES@DF_FINMARK(4.0),I,AUS,M,IRLT,PA,_Z,_Z,_Z,_Z,N,2026-11,4.993,A
+DATAFLOW,OECD.SDD.STES:DSD_STES@DF_FINMARK(4.0),I,NZL,M,IRLT,PA,_Z,_Z,_Z,_Z,N,2026-11,4.78,A
+DATAFLOW,OECD.SDD.STES:DSD_STES@DF_FINMARK(4.0),I,NZL,M,IRLT,PA,_Z,_Z,_Z,_Z,N,2026-10,,M
+DATAFLOW,OECD.SDD.STES:DSD_STES@DF_FINMARK(4.0),I,USA,M,IRLT,PA,_Z,_Z,_Z,_Z,N,2026-11,4.6,A
+DATAFLOW,OECD.SDD.STES:DSD_STES@DF_FINMARK(4.0),I,AUS,M,IRLT,PA,_Z,_Z,_Z,_Z,N,2026-13,4.9,A
+"""
+
+
+def test_parse_oecd_monthly_long_term_rates():
+    got = yields.parse_oecd(OECD_CSV)
+    assert got == {"ch10y": [(date(2026, 10, 1), 0.51), (date(2026, 11, 1), 0.58)],
+                   "au10y": [(date(2026, 11, 1), 4.993)],
+                   "nz10y": [(date(2026, 11, 1), 4.78)]}  # blank, unknown area and bad month dropped
+    assert yields.parse_oecd("") == {} and yields.parse_oecd("<html>blocked</html>") == {}
+
+
+def test_oecd_source_is_monthly_and_asks_for_recent_months():
+    [src] = [s for s in yields.SOURCES if s.id == "oecd"]
+    assert src.kind == "monthly" and set(src.provides) == {"ch10y", "au10y", "nz10y"}
+    url = src.url(date(2026, 12, 13))
+    assert url.startswith("https://sdmx.oecd.org/") and "CHE+AUS+NZL.M.IRLT" in url
+    assert "startPeriod=2026-04" in url
+    assert "startPeriod=2026-01" in src.url(date(2026, 9, 2)) and "startPeriod=2025-07" in src.url(date(2026, 3, 31))
+
+
+def test_oecd_row_is_labelled_monthly():
+    i = Instrument(id="ch10y", name="Swiss 10Y", description="", group="yields", tier="context")
+    b = market.MarketBoard([i])
+    b.series = yields.parse_oecd(OECD_CSV)
+    b.yield_sources = {"ch10y": ("OECD", "monthly")}
+    r = b.row(i, NOW)
+    assert r["value"] == "0.580%" and r["change"] == "+7.0bp" and r["fresh"] == "monthly"
+    assert r["fresh_label"] == "OECD · monthly average Nov 2026"

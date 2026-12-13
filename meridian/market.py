@@ -141,6 +141,14 @@ class MarketBoard:
                 "fresh": "delayed" if current else "closed",
                 "fresh_label": f"Yahoo · average change of {len(moves)} stocks"}
 
+    @staticmethod
+    def _missing(iid: str) -> str:
+        """Why an instrument has no value: no free source, or its source not loaded yet."""
+        if iid in UNAVAILABLE:
+            return UNAVAILABLE[iid]
+        outlet = next((s.outlet for s in SOURCES if iid in s.provides), None)
+        return f"waiting for {outlet}" if outlet else "no price yet"
+
     def row(self, i, now: datetime) -> dict:
         r = None
         if i.tier == "linked":
@@ -151,7 +159,7 @@ class MarketBoard:
             r = self._official_row(i.id)
         if r is None:
             r = {"value": "–", "change": None, "dir": "", "spark": "", "fresh": "unavailable",
-                 "fresh_label": "unavailable: " + UNAVAILABLE.get(i.id, "no price yet")}
+                 "fresh_label": "unavailable: " + self._missing(i.id)}
         return dict(r, id=i.id, name=i.name, group=i.group)
 
     def spreads(self) -> list[dict]:

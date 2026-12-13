@@ -379,16 +379,50 @@ Committed as 73b5f84; then step 5.
 This was the last build step in the brief (section 10). Next: tune the look
 and the scoring from daily use and feedback.
 
+## 2026-12-13 — After step 5: yields, story updates, RBNZ
+
+- **Swiss, Australian and NZ 10Y** (asked: can't we get them?): no free,
+  current, keyless daily source exists (SNB portal stale since 2025; RBA and
+  RBNZ answer 403 to automated readers; no Yahoo tickers). The OECD publishes
+  all three as monthly averages (free, CC BY 4.0, keyless), so they are now
+  shown, labelled monthly, like France and Italy from the ECB. We don't fake a
+  browser to get past the RBA/RBNZ blocks.
+- **A story moves back to the top when a joining headline adds news**
+  (decided by the user): a new figure (years aside; numbers that are part of
+  a name, tenor or date such as "G7", "Q3", "10-year", "10Y", "S&P 500",
+  "Dec 17" don't count), or at least 2 new rare
+  words in a sentence less similar than 0.80 to every earlier headline of the
+  story (`config/matching.yaml`). Calibrated on the 77 joined headlines
+  stored so far: developments ("Seven killed…", "Senate passes funding bill",
+  "Russia ready to offer aid") move up; rewordings and the 15 near-identical
+  CFTC lines don't. The row shows the update time, marked "updated", with the
+  first-seen time on hover; the 24 h signal window follows the update time.
+  Alerts are unchanged: at most one per story, only while it is fresh.
+  Testing fixes: the same figure written differently ("3%" / "3 percent",
+  "1,700" / "1700", "2.90%" / "2.9%") is not new; an earlier headline that
+  arrives late and becomes the lead is not an update; the check compares with
+  every stored headline of the story, not only those still in memory.
+- **RBNZ** (decided by the user): not noise when it gives guidance on rates,
+  yields, inflation or CPI. Decisions, the MPS and Governor/MPC speeches on
+  inflation or policy stay high. Research papers and process items that only
+  mention monetary policy (schedule dates, review changes, MPC appointments,
+  "How well…?" analytical notes) are now low. Research patterns are anchored
+  to the start of the title so "Lagarde: monetary policy affects inflation…"
+  stays high. Any headline starting with "How" and ending with "?" is low,
+  like the existing "Why…" rule (previews and explainers). On all stored headlines this
+  changes 14 RBNZ items and nothing from other sources. Old stories keep
+  their old score until re-scored (stories from the last 7 days are re-scored
+  at start).
+
 ## Open questions
 
-- Story grouping is broad for live wires (FinancialJuice bulletins on one
-  event join one row). Should a story that gains a headline with new facts
-  move back to the top, or stay where it is (current: stays, count updates)?
+- Story updates: a figure stated in words in one headline and in digits in
+  another ("quarter point" / "25 bp", "seven" / "7") counts as a new figure
+  and moves the story up. Rare; left as is unless it shows up in daily use.
 
 - CNBC has no dedicated "Markets" RSS id verified yet; using Top News, Economy,
   Finance and Investing.
-- RBNZ and BoJ feeds are broad (all announcements). Step 3 keeps admin and
-  research items low; RBNZ speeches on monetary policy still pass as signals
-  (official + policy topic). Mark them "noise" if unwanted, then we adjust.
+- BoJ feed is broad (all announcements); admin and research items are kept
+  low. Mark items "noise" if unwanted, then we adjust.
 - After an SSE reconnect, rows whose score changed only through a price
   reaction are not replayed; a page reload shows them.

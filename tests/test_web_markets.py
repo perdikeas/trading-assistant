@@ -56,7 +56,7 @@ def test_page_shows_focus_strip_markets_and_spreads(tmp_path, monkeypatch):
     panel = html[html.index('id="markets"'):html.index('id="tab-signals"')]
     assert "US 2Y yield" in panel and "-4.0bp" in panel and "US Treasury · end of day 11 Dec" in panel
     assert "US 10Y &lt;b&gt;yield&lt;/b&gt;" in panel and "<b>yield</b>" not in html  # names escaped
-    assert "unavailable: SNB data portal not updated since 2025" in panel
+    assert "unavailable: waiting for OECD" in panel
     assert "US 2s10s" in panel and "+14.0bp" in panel
     assert '<polyline points="0.0,18.0 50.0,10.0 100.0,2.0"/>' in strip
     assert 'data-alert-score="80"' in html and "score ≥ 60" in html

@@ -66,6 +66,10 @@
     li.replaceChildren();
     const t = el("time", null, s.time);
     t.dateTime = s.time_utc || "";
+    if (s.updated) {  // a later headline added news: shown at its time, marked
+      t.append(el("span", "upd", "updated"));
+      t.title = "first seen " + String(s.first_time || "");
+    }
     const body = el("div", "body");
     const head = link(s.url, s.title);
     head.classList.add("head");
@@ -172,8 +176,15 @@
     const sel = 'li[data-story="' + sid + '"]';
     let li = feed.querySelector(sel) || (allList && allList.querySelector(sel));
     if (li) {  // repeat or re-score: same row, no "new" mark
+      const before = li.querySelector("time");
+      const moved = !!before && before.dateTime !== (s.time_utc || "");  // time changed: re-sort
       renderStory(li, s);
-      if (li.parentElement !== target) { li.remove(); insertSorted(target, li, s.time_utc || ""); }
+      if (li.parentElement !== target || moved) { li.remove(); insertSorted(target, li, s.time_utc || ""); }
+      if (moved && s.updated) {  // new figure or development: back on top, highlighted once
+        li.classList.remove("new");
+        void li.offsetWidth;
+        li.classList.add("new");
+      }
     } else {
       li = el("li", "story" + (s.new ? " new" : ""));
       li.dataset.story = String(sid);

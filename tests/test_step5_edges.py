@@ -301,7 +301,7 @@ def test_refresh_yields_one_broken_source_does_not_stop_the_others(real_refresh)
     b, db = MarketBoard([]), FakeDB()
     run(_with(handler, lambda c: b.refresh_yields(c, db, NOW)))
     assert db.ok == {"bundesbank": 2}
-    assert set(db.fail) == {"ust", "boc", "boe", "mof", "ecb"}
+    assert set(db.fail) == {"ust", "boc", "boe", "mof", "ecb", "oecd"}
     assert "no values" in db.fail["ust"] and "ConnectError" in db.fail["boe"]
     assert b.series["de10y"][-1] == (date(2026, 12, 11), 3.18)
     assert b.yield_sources["de10y"] == ("Bundesbank", "eod")
@@ -435,10 +435,16 @@ def test_quote_beats_official_value_and_ticker_without_quote_falls_back():
     assert b.row(i, NOW)["fresh"] == "delayed"
 
 
-@pytest.mark.parametrize("iid,reason", sorted(yields.UNAVAILABLE.items()))
-def test_unavailable_yields_name_their_reason(iid, reason):
+@pytest.mark.parametrize("iid,outlet", sorted((i, s.outlet) for s in yields.SOURCES for i in s.provides))
+def test_yields_without_data_name_the_source_they_wait_for(iid, outlet):
     b = MarketBoard([inst(iid, "yields")])
-    assert b.row(b.instruments[0], NOW)["fresh_label"] == "unavailable: " + reason
+    assert b.row(b.instruments[0], NOW)["fresh_label"] == "unavailable: waiting for " + outlet
+
+
+def test_unavailable_reason_wins(monkeypatch):
+    monkeypatch.setitem(yields.UNAVAILABLE, "zz10y", "no free source")
+    b = MarketBoard([inst("zz10y", "yields")])
+    assert b.row(b.instruments[0], NOW)["fresh_label"] == "unavailable: no free source"
 
 
 def test_empty_board_view():
@@ -514,7 +520,7 @@ def test_page_with_empty_board_shows_dashes_and_unavailable(tmp_path, monkeypatc
     assert 'title="unavailable: no price yet"' in strip
     panel = html[html.index('id="markets"'):html.index('id="tab-signals"')]
     assert panel.count(">–<") == len(INS) + len(market.SPREADS)
-    assert "unavailable: SNB data portal not updated since 2025" in panel
+    assert "unavailable: waiting for OECD" in panel
     assert "unavailable: no common date" in panel
     assert '<polyline points=""/>' in panel  # empty sparkline, nothing invented
 
@@ -564,7 +570,7 @@ def test_status_footer_lists_market_sources(tmp_path, monkeypatch):
     app = make_app(tmp_path, monkeypatch)
     with TestClient(app) as c:
         ids = {s["id"] for s in c.get("/api/status").json()["sources"]}
-    assert {"quotes", "ust", "boc", "bundesbank", "boe", "mof", "ecb"} <= ids
+    assert {"quotes", "ust", "boc", "bundesbank", "boe", "mof", "ecb", "oecd"} <= ids
 
 
 # --- static script --------------------------------------------------------------------------------

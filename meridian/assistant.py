@@ -71,7 +71,7 @@ class Assistant:
 
     def is_signal(self, v: StoryView, now: datetime) -> bool:
         return (v.score is not None and v.score >= self.scoring.threshold
-                and v.first_seen >= now - timedelta(hours=self.scoring.feed_hours))
+                and v.updated >= now - timedelta(hours=self.scoring.feed_hours))
 
     def sweep(self, now: datetime) -> int:
         """Queue signal stories still without a line (e.g. Ollama was down) and

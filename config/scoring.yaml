@@ -58,6 +58,14 @@ topics:
                "contract interest rates", "by county", "financial literacy", "taskforce",
                "decision dates", "dates for \\d{4}", "schedule for", "rbnz research",
                "recruitment", "winners announced",
+               # monetary-policy process, not guidance (schedules, committee changes)
+               "report dates", "(updates? to the|expanded) \\w+ monetary policy (review|statement)",
+               "committee members? appointed", "new monetary policy committee member",
+               "transparency changes",
+               # research and analytical papers (RBNZ titles them like articles);
+               # anchored: "Lagarde: monetary policy affects ..." is policy news
+               "^finding neutral", "^transmission (of|accomplished|currents)", "^how \\w+ .*\\?$",
+               "^financial market reaction to", "^monetary policy affects",
                # BEA regional and territory GDP (anchored: the national release must stay high)
                "^(gross domestic product|gdp) (by (state|county|industry|metropolitan area)|for \\w+)",
                "^local area"]

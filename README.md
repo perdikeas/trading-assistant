@@ -126,7 +126,10 @@ refresh every 2 minutes, official yields every 6 hours; see
 
 The page shows one row per story: the same news from several outlets (or
 repeated by one) is a single row with a source count; click it to see every
-headline. A repeat never appears as a new row. Rows are tagged with the
+headline. A repeat never appears as a new row. When a later headline adds
+news to a story (a new figure or development, not a rewording), the story
+moves back to the top, marked "updated" (hover the time to see when it first
+broke). Rows are tagged with the
 instruments they concern; "Focus only" hides the rest. The top bar counts down
 to the next scheduled high-impact event and "This week" lists them all.
 

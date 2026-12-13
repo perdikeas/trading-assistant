@@ -10,3 +10,8 @@ rare_min_cosine: 0.5      # ... and the embedding similarity is at least this
 model: sentence-transformers/all-MiniLM-L6-v2
 tag_embed_threshold: 0.45 # fallback tagging by embedding when no keyword matches
 tag_embed_max: 2
+# A story moves back to the top when a joining headline adds news: a new
+# figure, or this many new rare words in a sentence less similar than this
+# to each earlier headline of the story. Rewordings and repeats never move it.
+news_min_rare: 2
+news_max_cosine: 0.80

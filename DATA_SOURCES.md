@@ -76,14 +76,17 @@ Everything below is free, keyless and fetched with the honest User-Agent.
 | bundesbank | Bundesbank, 10Y federal securities yield (daily) | https://api.statistiken.bundesbank.de/rest/data/BBSIS/D.I.ZAR.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A?format=csv&lastNObservations=30 | Free reuse with attribution | Every 6 h | ✅ OK |
 | boe | Bank of England database, 10Y nominal par yield (IUDMNZC) | https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=…&Dateto=now&SeriesCodes=IUDMNZC&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N | Free reuse with attribution | Every 6 h | ✅ OK (published with a lag of a few days) |
 | mof | Japan Ministry of Finance, JGB yields (current month) | https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv | Public data licence (attribution) | Every 6 h | ✅ OK |
+| oecd | OECD long-term interest rates, Switzerland / Australia / New Zealand 10Y (monthly averages) | https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_FINMARK,4.0/CHE+AUS+NZL.M.IRLT.PA.....?startPeriod={8 months back}&format=csvfile | Free reuse with attribution (CC BY 4.0) | Every 6 h | ✅ OK (checked 2026-12-13, to Nov 2026) |
 | ecb | ECB long-term interest rates, France / Italy / Germany 10Y (monthly averages) | https://data-api.ecb.europa.eu/service/data/IRS/M.DE+FR+IT.L.L40.CI.0000.EUR.N.Z?format=csvdata&lastNObservations=6 | Free reuse with source cited | Every 6 h | ✅ OK |
 
 Yahoo wins whenever it has a quote (US 10Y, 5Y, 30Y, 3M; shown as "closed" with its time when the market is shut); the official
-series fill the yields with no free intraday ticker. **Unavailable** (shown
-with the reason, never guessed): Swiss 10Y (the SNB data portal has not been
-updated since 2025), Australian 10Y (RBA, HTTP 403 to automated readers), New
-Zealand 10Y (RBNZ, HTTP 403). France and Italy have no free daily source
-without a key, so OAT–Bund and BTP–Bund use the ECB monthly averages.
+series fill the yields with no free intraday ticker. **Monthly only** (no free,
+current, keyless daily source): Swiss 10Y (the SNB data portal has not been
+updated since 2025), Australian 10Y (RBA answers HTTP 403 to automated
+readers), New Zealand 10Y (RBNZ, HTTP 403) come from the OECD; France and
+Italy (no daily source without a key) from the ECB, so OAT–Bund and BTP–Bund
+are monthly too. Yahoo has no tickers for these. Until a source has answered,
+its rows say "waiting for <source>".
 
 Spreads (in bp, only on a date both legs share; change vs the previous common
 date): US 2s10s and US–Bund 10Y (end of day), US–JGB 10Y (end of day),

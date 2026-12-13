@@ -9,7 +9,7 @@ import numpy as np
 
 from .db import Database, StoredHeadline
 from .scoring import ScoringConfig, StoryFacts, novelty_from_similarity, score
-from .stories import Candidate, IdfStats, MatchConfig, StoryMatcher
+from .stories import Candidate, IdfStats, MatchConfig, StoryMatcher, adds_news
 from .tagging import Embedder, Instrument, Tagger
 from .timeutil import utcnow
 from .text import numbers_conflict, strip_attribution, tokens
@@ -119,7 +119,12 @@ class Pipeline:
                 if sid is None:
                     sid = self.db.create_story(h, blob, self._novelty(h.title, v, h.seen))
                 else:
+                    # every headline the story already has, not only those still in memory
+                    members = [Candidate(sid, t, vec, seen) for t, raw, seen in self.db.story_members(sid)
+                               if (vec := np.frombuffer(raw, dtype=np.float32)).shape == v.shape]
                     self.db.assign(h.id, sid, h.seen, blob)
+                    if adds_news(h.title, v, members, self.idf, self.cfg):
+                        self.db.bump_story(sid, h.seen)  # new figure or development: back to the top
                 self.db.add_story_tags(sid, self.tagger.tag(h.title, v))
                 self.candidates.append(Candidate(sid, h.title, v, h.seen, toks))
                 self.idf.add(toks)

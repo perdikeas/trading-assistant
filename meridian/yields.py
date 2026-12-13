@@ -2,10 +2,10 @@
 no free intraday ticker. Each source is read by its own small parser; any
 value that can't be read is dropped, never guessed. Verified 2026-12-13.
 
-Not available from a free, current, keyless source (shown as unavailable):
-Switzerland (the SNB data portal has not been updated since 2025), Australia
-and New Zealand (the RBA and RBNZ refuse automated readers). France and Italy
-are monthly averages only (ECB), so their spreads are monthly too.
+No free, current, keyless daily source: Switzerland (the SNB data portal
+has not been updated since 2025), Australia and New Zealand (the RBA and RBNZ
+refuse automated readers), France and Italy. Those come as official monthly
+averages (OECD and ECB), labelled monthly, and their spreads are monthly too.
 """
 
 from __future__ import annotations
@@ -23,11 +23,8 @@ Series = list[tuple[date, float]]
 MAX_BODY = 2_000_000
 LOW, HIGH = -5.0, 30.0  # a government yield outside this (percent) is a parsing error
 
-UNAVAILABLE = {
-    "ch10y": "SNB data portal not updated since 2025",
-    "au10y": "RBA refuses automated readers",
-    "nz10y": "RBNZ refuses automated readers",
-}
+# instrument id -> why it has no free source at all (shown instead of a value)
+UNAVAILABLE: dict[str, str] = {}
 
 
 class YieldError(Exception):
@@ -152,6 +149,28 @@ def parse_ecb_irs(text: str) -> dict[str, Series]:
     return _sorted(out)
 
 
+OECD_AREAS = {"CHE": "ch10y", "AUS": "au10y", "NZL": "nz10y"}
+
+
+def parse_oecd(text: str) -> dict[str, Series]:
+    """OECD long-term interest rates (10-year government bonds, monthly
+    averages), SDMX CSV."""
+    out: dict[str, dict[date, float]] = {}
+    try:
+        for row in csv.DictReader(io.StringIO(text.lstrip("\ufeff"))):
+            iid = OECD_AREAS.get(row.get("REF_AREA") or "")
+            if iid and (row.get("MEASURE") or "IRLT") == "IRLT":
+                _add(out, iid, _date(row.get("TIME_PERIOD") or "", "%Y-%m"), _value(row.get("OBS_VALUE") or ""))
+    except (csv.Error, RecursionError):
+        return {}
+    return _sorted(out)
+
+
+def _months_back(d: date, n: int) -> str:
+    m = d.year * 12 + d.month - 1 - n
+    return f"{m // 12}-{m % 12 + 1:02d}"
+
+
 @dataclass(frozen=True)
 class YieldSource:
     id: str
@@ -188,6 +207,10 @@ SOURCES = [
                 lambda d: ("https://data-api.ecb.europa.eu/service/data/IRS/M.DE+FR+IT.L.L40.CI.0000.EUR.N.Z"
                            "?format=csvdata&lastNObservations=6"),
                 parse_ecb_irs, "https://data.ecb.europa.eu"),
+    YieldSource("oecd", "OECD", "monthly", tuple(OECD_AREAS.values()),
+                lambda d: ("https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_FINMARK,4.0/"
+                           f"CHE+AUS+NZL.M.IRLT.PA.....?startPeriod={_months_back(d, 8)}&format=csvfile"),
+                parse_oecd, "https://data-explorer.oecd.org"),
 ]
 
 

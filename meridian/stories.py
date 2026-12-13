@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -18,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from .text import numbers_conflict, tokens
+from .text import numbers_conflict, strip_attribution, tokens
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,8 @@ class MatchConfig:
     model: str = "sentence-transformers/all-MiniLM-L6-v2"
     tag_embed_threshold: float = 0.45
     tag_embed_max: int = 2
+    news_min_rare: int = 2  # a joining headline adds news with this many new rare words ...
+    news_max_cosine: float = 0.80  # ... and at most this similar to every earlier headline
 
 
 def load_match_config(path: Path) -> MatchConfig:
@@ -60,6 +63,72 @@ class IdfStats:
 
     def idf(self, token: str) -> float:
         return math.log((self.n + 1) / (self.df.get(token, 0) + 1)) + 1
+
+
+_YEAR = re.compile(r"(19|20)\d\d")
+_THOUSANDS = re.compile(r"\d{1,3}(?:\.\d{3})+")
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?%?")
+# units that may be glued to a figure ("$5bn", "25bp"); any other letters make
+# the number part of a name or date ("10Y", "2s10s", "17th")
+_UNITS = frozenset("k m mn bn b tn t bp bps pct x".split())
+_MONTHS = ("jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|"
+           "april|june|july|august|september|october|november|december")
+_NAMES_BEFORE = re.compile(r"\b(?:(?:" + _MONTHS + r")\.?|s&p|ftse|stoxx|nikkei|russell|asx|nasdaq|"
+                           r"cac|dax|smi|tsx|topix|kospi|sensex|dow|hang seng)\s*$")
+_MONTH_AFTER = re.compile(r"\s*(?:" + _MONTHS + r")\b")
+
+
+def _figures(title: str) -> set[str]:
+    """Number tokens (as `tokens` spells them) that state a figure: not part
+    of a name, tenor or date ("G7", "Q3", "10-year", "10Y", "S&P 500",
+    "Dec 17", "Covid-19")."""
+    text = strip_attribution(title).lower()
+    out = set()
+    for m in _NUMBER.finditer(text):
+        s, e = m.start(), m.end()
+        before, after = text[:s], text[e:]
+        if before[-1:].isalpha() or (before[-1:] == "-" and before[-2:-1].isalpha()):
+            continue  # G7, Q3, 2s10s, Covid-19
+        glued = re.match(r"[a-z]+", after)
+        if glued and glued.group() not in _UNITS:
+            continue  # 10Y, 17th
+        if re.match(r"-[a-z]", after) or _NAMES_BEFORE.search(before) or _MONTH_AFTER.match(after):
+            continue  # 10-year, S&P 500, Dec 17, 17 December
+        out.add(m.group().replace(",", "."))
+    return out
+
+
+def _figure_keys(tok: str) -> set[str]:
+    """Spellings of one number token that state the same figure: "3%" and
+    "3" (3 percent), "2.90" and "2.9", "1.700" (from "1,700") and "1700"."""
+    t = tok.rstrip("%")
+    keys = {t}
+    if "." in t:
+        keys.add(t.rstrip("0").rstrip("."))
+    if _THOUSANDS.fullmatch(t):
+        keys.add(t.replace(".", ""))
+    return keys
+
+
+def adds_news(title: str, vector: np.ndarray, members: list[Candidate], idf: IdfStats,
+              cfg: MatchConfig) -> bool:
+    """Whether a headline joining a story brings something its earlier
+    headlines did not: a new figure (years, names, tenors and dates
+    aside), or at least `news_min_rare` new distinctive words in a sentence
+    clearly different from each earlier one. Rewordings and repeats are not news."""
+    if not members:
+        return False
+    toks = tokens(title)
+    seen: set[str] = set().union(*(m.toks for m in members))
+    new = toks - seen
+    seen_figures = {k for t in seen if t[0].isdigit() for k in _figure_keys(t)}
+    if any(not _YEAR.fullmatch(t) and not _figure_keys(t) & seen_figures
+           for t in _figures(title) - seen):
+        return True
+    rare = [t for t in new if not t[0].isdigit() and idf.idf(t) >= cfg.rare_idf]
+    if len(rare) < cfg.news_min_rare:
+        return False
+    return max(float(np.dot(vector, m.vector)) for m in members) < cfg.news_max_cosine
 
 
 @dataclass
