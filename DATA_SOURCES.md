@@ -40,6 +40,13 @@ releases (no RSS found), Eurostat news feed (too noisy).
 
 Not yet added (later steps): official bond-yield sources.
 
+## Local model and alerts (step 4)
+
+| id | What | URL | Terms | When | Status |
+|---|---|---|---|---|---|
+| ollama | Ollama, local model (default qwen2.5:3b, Apache 2.0) | http://127.0.0.1:11434 (this computer only; other hosts are refused) | Free, open source, runs locally | Once per signal story | ✅ OK (checked 2026-12-13) |
+| telegram | Telegram Bot API (alerts out, nothing read) | https://api.telegram.org/bot…/sendMessage | Free | At most once per story ≥ 80 | ⏸ until `TELEGRAM_*` set in `.env` |
+
 ## Prices (price reaction, step 3)
 
 | id | Provider | URL | Terms (as far as found) | Interval | Status |

@@ -17,6 +17,8 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import events as ev
+from .alerts import TelegramCreds
+from .assistant import TELEGRAM_SOURCE, Assistant, ollama_source
 from .broadcast import Broadcaster
 from .config import CONFIG_DIR, Settings
 from .db import Database
@@ -24,6 +26,7 @@ from .poller import Poller, headline_event, status_event, story_event
 from .reactions import SOURCE as PRICE_SOURCE
 from .reactions import ReactionTracker
 from .timeutil import ZURICH, fmt_zurich, to_iso, utcnow
+from .why import load_assistant_config
 
 HERE = Path(__file__).resolve().parent
 
@@ -69,25 +72,52 @@ def events_view(loader) -> dict:
 
 
 def create_app(settings: Settings, start_polling: bool = True,
-               calendar_loader=default_calendar, pipeline_factory=None) -> FastAPI:
+               calendar_loader=default_calendar, pipeline_factory=None,
+               assistant_config=None) -> FastAPI:
     db = Database(settings.db_path)
     bus = Broadcaster()
     poller = Poller(settings, db, bus)
     pipeline = pipeline_factory(db) if pipeline_factory else None
     poller.pipeline = pipeline
-    tracker = None
+    tracker = assistant = None
+    extra_sources = []
     if pipeline is not None:
         poller.threshold = pipeline.scoring.threshold
         poller.feed_hours = pipeline.scoring.feed_hours
         tracker = ReactionTracker(db, pipeline.scoring, pipeline.instruments.values(), pipeline.rescore)
-    # the price check shows in the status footer like a news source
-    db.sync_sources(settings.sources + ([PRICE_SOURCE] if tracker else []))
+        why_cfg, alert_cfg = assistant_config or load_assistant_config(CONFIG_DIR / "assistant.yaml")
+        creds = TelegramCreds.from_values(settings.telegram_bot_token, settings.telegram_chat_id)
+        if creds is None and (settings.telegram_bot_token or settings.telegram_chat_id):
+            log.warning("Telegram alerts off: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID in .env "
+                        "is missing or not in the expected format")
+        assistant = Assistant(db, pipeline.scoring, why_cfg, alert_cfg, creds,
+                              pipeline.instruments.values(), lambda sid: publish_story(sid),
+                              lambda: bus.publish(status_event(db)))
+        poller.on_story = assistant.enqueue
+        extra_sources = [PRICE_SOURCE, ollama_source(why_cfg)]
+        if assistant.alerts_on:
+            extra_sources.append(TELEGRAM_SOURCE)
+    # price check, local model and alerts show in the status footer like news sources
+    db.sync_sources(settings.sources + extra_sources)
+
+    def publish_story(sid: int) -> None:
+        v = db.get_story(sid)
+        if v is not None:
+            bus.publish(story_event(v, new=False, **signal_args()))
+            bus.publish(status_event(db))
 
     def signal_args() -> dict:
         """threshold and since for story_event (only called with a pipeline)."""
         p = app.state.pipeline
         return {"threshold": p.scoring.threshold,
                 "since": utcnow() - timedelta(hours=p.scoring.feed_hours)}
+
+    async def run_assistant():
+        """Why-it-matters lines and phone alerts for signal stories."""
+        # trust_env off: a proxy setting must never route the prompts off this computer
+        async with httpx.AsyncClient(follow_redirects=False, trust_env=False,
+                                     headers={"User-Agent": settings.user_agent}) as client:
+            await app.state.assistant.run(client)
 
     async def check_prices():
         """Price reactions of recent stories, once a minute; changed rows are
@@ -101,6 +131,8 @@ def create_app(settings: Settings, start_polling: bool = True,
                         v = db.get_story(sid)
                         if v is not None:
                             bus.publish(story_event(v, new=False, **signal_args()))
+                            if app.state.assistant is not None:
+                                app.state.assistant.enqueue(sid)
                     if changed:
                         bus.publish(status_event(db))
                 except Exception:  # noqa: BLE001 - keep checking
@@ -119,7 +151,7 @@ def create_app(settings: Settings, start_polling: bool = True,
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        refresher = pricer = None
+        refresher = pricer = helper = None
         if app.state.pipeline is not None:
             # match against stored stories and file any backlog before polling
             try:
@@ -127,16 +159,19 @@ def create_app(settings: Settings, start_polling: bool = True,
             except Exception:  # noqa: BLE001 - keep serving raw headlines
                 log.exception("story pipeline failed to start; showing raw headlines")
                 app.state.pipeline = poller.pipeline = app.state.tracker = None
+                app.state.assistant = poller.on_story = None
         if start_polling:
             await poller.start()
             refresher = asyncio.create_task(refresh_events())
             if app.state.tracker is not None:
                 pricer = asyncio.create_task(check_prices())
+            if app.state.assistant is not None:
+                helper = asyncio.create_task(run_assistant())
         yield
-        for task in (refresher, pricer):
-            if task is not None:
-                task.cancel()
-        await asyncio.gather(*(t for t in (refresher, pricer) if t), return_exceptions=True)
+        tasks = [t for t in (refresher, pricer, helper) if t is not None]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         if start_polling:
             await poller.stop()
         db.close()
@@ -145,6 +180,7 @@ def create_app(settings: Settings, start_polling: bool = True,
     app.state.db, app.state.bus, app.state.poller = db, bus, poller
     app.state.pipeline = pipeline
     app.state.tracker = tracker
+    app.state.assistant = assistant
     # Reject requests whose Host header isn't ours (DNS rebinding).
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")

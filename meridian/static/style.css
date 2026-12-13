@@ -55,3 +55,4 @@ main > h2 { font-size: 1em; margin: .8rem 0 .3rem; }
 .summary th, .summary td { text-align: left; padding: .2rem .9rem .2rem 0; border-bottom: 1px solid #2e3035; }
 .brand a { color: inherit; }
 .moves .delayed { font-size: .7em; margin-left: .4em; }
+.story .why { font-size: .88em; margin: .1rem 0 .1rem 0; font-style: italic; }

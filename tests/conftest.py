@@ -68,3 +68,43 @@ def no_model_download(monkeypatch):
     from meridian.embed import HashingEmbedder
 
     monkeypatch.setattr("meridian.embed.make_embedder", lambda *a, **k: HashingEmbedder())
+
+
+@pytest.fixture(autouse=True)
+def no_ollama_or_telegram(monkeypatch):
+    """Never call a local model or Telegram from tests. Tests that need the
+    real functions (with a mocked HTTP transport) put REAL_GENERATE /
+    REAL_SEND back."""
+    from meridian import assistant, why
+    from meridian.alerts import AlertError
+    from meridian.why import WhyError
+
+    async def no_model(*a, **k):
+        raise WhyError("disabled in tests")
+
+    async def no_send(*a, **k):
+        raise AlertError("disabled in tests")
+
+    monkeypatch.setattr(why, "generate", no_model)
+    monkeypatch.setattr(assistant, "send_telegram", no_send)
+
+
+from meridian.alerts import send_telegram as REAL_SEND  # noqa: E402
+from meridian.why import generate as REAL_GENERATE  # noqa: E402
+
+
+NO_SURPRISE = {"event": "rate_decision", "economy": "US", "surprise": "none"}
+
+
+def model_reply(prompt: str, channel: str, form: dict | None = None) -> str:
+    """What a well-behaved local model answers to each of the two prompts:
+    the form (event, economy, surprise), plus the channel text in the first."""
+    import json
+    form = NO_SURPRISE if form is None else form
+    if prompt.startswith("Three questions about the news"):
+        return json.dumps(form)
+    return json.dumps(dict(form, channel=channel))
+
+
+FAKE_CHANNEL = "Hotter inflation → more Fed tightening priced"
+FAKE_LINE = FAKE_CHANNEL  # no surprise stated in the test headlines: no direction

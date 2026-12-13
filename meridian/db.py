@@ -32,6 +32,7 @@ CREATE INDEX IF NOT EXISTS idx_feedback_at ON feedback(at);
 # When the headline happened (see StoredHeadline.seen), in SQL.
 SEEN_SQL = "CASE WHEN published IS NOT NULL AND published <= fetched THEN published ELSE fetched END"
 TIER_ORDER = {"focus": 0, "context": 1, "linked": 2}
+MARKET_DISAGREES = 1.0  # a move against the direction this many times the usual move removes it
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources (
@@ -170,6 +171,46 @@ class StoryView:
     novelty: float = 1.0
     reactions: list[Reaction] = field(default_factory=list)  # latest window per instrument
     feedback: str | None = None
+    why: str | None = None  # the checked "why it matters" text (interpretation), without directions
+    why_status: str | None = None  # None: not tried yet; "ok", "ok: no direction (...)", "rejected: ..."
+    alert_status: str | None = None  # None: not alerted; "sent", "quiet", "stale", "failed: ..."
+    why_moves: dict[str, str] = field(default_factory=dict)  # code-decided {instrument: up/down}
+    all_reactions: list[Reaction] = field(default_factory=list)  # every measured window
+
+    def market_disagreed(self) -> list[str]:
+        """Instruments whose stated direction the market contradicted: a move
+        the other way, larger than the usual move, in any measured window."""
+        out = []
+        for iid, way in self.why_moves.items():
+            for r in self.all_reactions:
+                if r.instrument_id != iid or r.ratio < MARKET_DISAGREES:
+                    continue
+                if (way == "up" and r.after < r.base) or (way == "down" and r.after > r.base):
+                    out.append(iid)
+                    break
+        return out
+
+    @property
+    def why_line(self) -> str | None:
+        """The text with the directions the market has not contradicted."""
+        if not self.why:
+            return None
+        bad = set(self.market_disagreed())
+        moves = {i: w for i, w in self.why_moves.items() if i not in bad}
+        if not moves:
+            return self.why
+        return self.why.rstrip(" .→") + " → " + ", ".join(f"{i} {w}" for i, w in moves.items()) + "."
+
+
+def _moves(raw: str | None) -> dict[str, str]:
+    """Stored directions; anything malformed counts as none."""
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): v for k, v in data.items() if v in ("up", "down")}
 
 
 class Database:
@@ -206,9 +247,14 @@ class Database:
                 self._conn.execute(f"ALTER TABLE headlines ADD COLUMN {name} {kind}")
         cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(stories)")}
         for name, kind in (("score", "INTEGER"), ("topic", "TEXT"), ("parts", "TEXT"),
-                           ("novelty", "REAL NOT NULL DEFAULT 1.0")):
+                           ("novelty", "REAL NOT NULL DEFAULT 1.0"),
+                           ("why", "TEXT"), ("why_status", "TEXT"), ("alert_status", "TEXT"),
+                           ("why_moves", "TEXT")):
             if name not in cols:
                 self._conn.execute(f"ALTER TABLE stories ADD COLUMN {name} {kind}")
+        if "why_moves" not in cols and "why" in cols:
+            # lines from before strict mode had model-chosen directions: write them again
+            self._conn.execute("UPDATE stories SET why=NULL, why_status=NULL")
         self._conn.commit()
 
     def _rebuild_headlines(self) -> None:
@@ -476,13 +522,15 @@ class Database:
                     ORDER BY seen_at, id""", ids):
             heads[r["story_id"]].append(self._row(r))
         reacts: dict[int, dict[str, Reaction]] = {i: {} for i in ids}
+        history: dict[int, list[Reaction]] = {i: [] for i in ids}
         for r in self._conn.execute(
                 f"""SELECT * FROM price_reactions WHERE story_id IN ({marks})
                     ORDER BY minutes""", ids):
             group = self._groups.get(r["instrument_id"])
             if group is not None:  # the latest window wins
-                reacts[r["story_id"]][r["instrument_id"]] = Reaction(
+                reacts[r["story_id"]][r["instrument_id"]] = rx = Reaction(
                     r["instrument_id"], group, r["minutes"], r["base"], r["after"], r["ratio"])
+                history[r["story_id"]].append(rx)
         verdicts = {r["story_id"]: r["verdict"] for r in self._conn.execute(
             f"SELECT story_id, verdict FROM feedback WHERE story_id IN ({marks})", ids)}
         for r in self._conn.execute(
@@ -508,7 +556,9 @@ class Database:
                 headlines=hs, tags=ts, max_headline_id=max(h.id for h in hs),
                 score=r["score"], topic=r["topic"],
                 parts=json.loads(r["parts"]) if r["parts"] else None,
-                novelty=r["novelty"], reactions=rs, feedback=verdicts.get(r["id"])))
+                novelty=r["novelty"], reactions=rs, feedback=verdicts.get(r["id"]),
+                why=r["why"], why_status=r["why_status"], alert_status=r["alert_status"],
+                why_moves=_moves(r["why_moves"]), all_reactions=history[r["id"]]))
         return out
 
     def recent_stories(self, limit: int = 300, min_score: int | None = None,
@@ -548,6 +598,36 @@ class Database:
         with self._lock, self._conn:
             self._conn.execute("UPDATE stories SET score=?, topic=?, parts=? WHERE id=?",
                                (score, topic, json.dumps(parts, sort_keys=True), story_id))
+
+    def set_why(self, story_id: int, text: str | None, status: str,
+                moves: dict[str, str] | None = None) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE stories SET why=?, why_status=?, why_moves=? WHERE id=?",
+                               (text, status[:200], json.dumps(moves or {}), story_id))
+
+    def claim_alert(self, story_id: int, status: str) -> bool:
+        """Set the alert status only if none is set yet: True for exactly one
+        caller, so a story is never alerted twice."""
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "UPDATE stories SET alert_status=? WHERE id=? AND alert_status IS NULL",
+                (status[:200], story_id))
+        return cur.rowcount == 1
+
+    def release_alert(self, story_id: int) -> None:
+        """Undo a claim whose message certainly was not delivered (retry later)."""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE stories SET alert_status=NULL WHERE id=? AND alert_status='sending'", (story_id,))
+
+    def story_score(self, story_id: int) -> int | None:
+        with self._lock:
+            row = self._conn.execute("SELECT score FROM stories WHERE id=?", (story_id,)).fetchone()
+        return row["score"] if row else None
+
+    def set_alert_status(self, story_id: int, status: str) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE stories SET alert_status=? WHERE id=?", (status[:200], story_id))
 
     def story_reactions(self, story_id: int) -> dict[str, dict[int, float]]:
         """{instrument id: {minutes: ratio}} for scoring."""

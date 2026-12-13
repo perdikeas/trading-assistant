@@ -106,7 +106,14 @@
       fb.append(b);
     }
     li.dataset.signal = s.signal ? "1" : "0";
-    li.append(t, " ", link(s.url, s.title), " ", tags, moves, score, fb, det);
+    li.append(t, " ", link(s.url, s.title), " ");
+    if (s.why) {  // model output: text only, labelled as interpretation
+      const w = el("div", "why");
+      w.append(el("span", "muted", "interpretation:"), " " + String(s.why));
+      if (s.why_note) w.append(" ", el("span", "muted", "(" + String(s.why_note) + ")"));
+      li.append(w);
+    }
+    li.append(tags, moves, score, fb, det);
   }
 
   function emptyRow(list) {

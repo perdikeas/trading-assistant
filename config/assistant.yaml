@@ -1,0 +1,16 @@
+# "Why it matters" line (step 4): a free local model through Ollama only.
+# Install Ollama, then: ollama pull qwen2.5:7b   (see README)
+why:
+  url: http://127.0.0.1:11434   # must be this computer; anything else is refused
+  model: qwen2.5:7b
+  timeout: 120                   # seconds; the first line loads the model
+  max_words: 20
+
+# Phone alerts (Telegram). The bot token and chat ID go in .env only.
+# One message per story at or above the alert score in scoring.yaml (80),
+# only when a focus instrument is tagged.
+alerts:
+  enabled: true
+  quiet_start: "23:00"           # Europe/Zurich; nothing is sent from start to end
+  quiet_end: "07:00"
+  max_age_minutes: 60            # never alert on older news (e.g. after a restart)

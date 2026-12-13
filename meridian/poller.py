@@ -63,6 +63,8 @@ def story_event(s: StoryView, new: bool | None = None, threshold: int | None = N
         "moves": [{"id": r.instrument_id, "label": r.label, "up": r.after > r.base,
                    "down": r.after < r.base, "minutes": r.minutes} for r in s.reactions],
         "feedback": s.feedback,
+        "why": s.why_line,
+        "why_note": ("market disagreed: " + ", ".join(bad)) if (bad := s.market_disagreed()) else None,
     }
 
 
@@ -85,6 +87,7 @@ class Poller:
         self.pipeline = None  # set by the app: groups headlines into stories
         self.threshold: int | None = None  # signal threshold, set with the pipeline
         self.feed_hours: int | None = None  # the signal feed's time span
+        self.on_story = None  # story id -> None: e.g. queue it for the "why" line and alerts
         self._publish_lock = asyncio.Lock()  # live events go out in id order
 
     async def poll(self, cfg: SourceConfig) -> None:
@@ -148,6 +151,8 @@ class Poller:
                     is_new = all(h.id in fresh for h in v.headlines)
                     since = utcnow() - timedelta(hours=self.feed_hours) if self.feed_hours else None
                     self.bus.publish(story_event(v, new=is_new, threshold=self.threshold, since=since))
+                    if self.on_story is not None:
+                        self.on_story(v.id)
                 return
         for h in sorted(new, key=lambda h: h.seen):
             self.bus.publish(headline_event(h))

@@ -68,6 +68,9 @@ class Settings:
     sources: list[SourceConfig]
     # Host names the web app answers to (blocks DNS-rebinding attacks).
     allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1")
+    # Phone alerts (optional); never logged or shown.
+    telegram_bot_token: str = field(default="", repr=False)
+    telegram_chat_id: str = field(default="", repr=False)
 
 
 def load_sources(path: Path) -> list[SourceConfig]:
@@ -104,4 +107,6 @@ def load_settings() -> Settings:
         user_agent="MERIDIAN/0.1 (personal news reader)",
         sources=load_sources(CONFIG_DIR / "sources.yaml"),
         allowed_hosts=tuple(allowed),
+        telegram_bot_token=os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(),
+        telegram_chat_id=os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
     )

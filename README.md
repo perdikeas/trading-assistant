@@ -41,8 +41,8 @@ version from the gitleaks GitHub releases page, check them with
 | Variable | Where to get it |
 |---|---|
 | `FINNHUB_API_KEY` | Sign up for the free plan at finnhub.io (no card), then copy the key from the dashboard. |
-| `TELEGRAM_BOT_TOKEN` | Step 4. Message `@BotFather` on Telegram, `/newbot`. |
-| `TELEGRAM_CHAT_ID` | Step 4. |
+| `TELEGRAM_BOT_TOKEN` | Optional. See "Phone alerts" below. |
+| `TELEGRAM_CHAT_ID` | Optional. See "Phone alerts" below. |
 
 Optional settings in `.env`:
 
@@ -51,6 +51,49 @@ Optional settings in `.env`:
 | `MERIDIAN_HOST` | `127.0.0.1` | To open it from your phone on the home Wi-Fi, set this to this computer's **home LAN address** (e.g. `192.168.1.20`). Avoid `0.0.0.0`: it listens on every network the laptop joins, including public Wi-Fi, and the app has no login. |
 | `MERIDIAN_PORT` | `8000` | |
 | `MERIDIAN_ALLOWED_HOSTS` | *(empty)* | Extra host names the app answers to, comma-separated. `localhost`, `127.0.0.1` and `MERIDIAN_HOST` are always allowed; requests with any other `Host` header get 400 (protects against DNS rebinding). |
+
+### "Why it matters" line (optional, free, local)
+
+A small model on your own computer writes one line per signal story, through
+[Ollama](https://ollama.com). Nothing is sent to any online AI service.
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh   # in a normal terminal (asks for sudo)
+ollama pull qwen2.5:7b                          # ~4.7 GB; qwen2.5:3b (~2 GB) is faster but shows fewer directions
+```
+
+The model name is in `config/assistant.yaml`. Without Ollama, stories show
+without the line and the footer says "Ollama not reachable". The line is
+checked: at most 20 words, and no number that isn't in the headline; it is
+labelled "interpretation" and can be wrong — never trade on it alone.
+
+Up/down directions ("→ us10y up, eurusd down") are never chosen by the
+model. They appear only when the headline itself states a surprise (actual
+vs forecast, "higher than expected", "unexpectedly cuts"); fixed rules in
+`meridian/surprise.py` give the textbook first reaction, and the model must
+read the headline the same way twice. A direction the market then moves
+clearly against is removed and marked "market disagreed". Alerts label
+directions "textbook reaction" because they go out before that check.
+To test a model on the case set in `tests/why_cases.py`: `.venv/bin/python scripts/eval_why.py qwen2.5:7b`.
+
+### Phone alerts (optional, free Telegram bot)
+
+1. In Telegram, message **@BotFather** (blue tick), send `/newbot`, pick a
+   name and a hard-to-guess username ending in `bot`. Copy the token.
+   Optional: `/setjoingroups` → your bot → Disable.
+2. Put it in `.env` as `TELEGRAM_BOT_TOKEN=...` (no spaces around `=`).
+3. Open your bot in Telegram and send it any message, then (in the project
+   folder, in your own terminal; the token is read from `.env`, not printed):
+   ```bash
+   set -a; . ./.env; set +a; curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?timeout=30" | python3 -c 'import json,sys; [print((u.get("message") or {}).get("chat",{}).get("id")) for u in json.load(sys.stdin).get("result",[])]'
+   ```
+4. Put the printed number in `.env` as `TELEGRAM_CHAT_ID=...` and restart.
+
+One message per story scoring 80 or more (`config/scoring.yaml`), only when a
+focus instrument is tagged, never twice for the same story, never for news
+older than 60 minutes, and not during quiet hours (23:00–07:00 Zurich; edit
+`config/assistant.yaml`). Stories that reach 80 during quiet hours are not
+sent later. The footer shows "telegram" once both values are set.
 
 ## Run
 

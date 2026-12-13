@@ -243,6 +243,114 @@ we don't send personal data, so BLS stays manual.
   A row moves between "All headlines" and the signal feed live; it is never
   announced as new.
 
+## 2026-12-13 — Step 4: "why it matters" line and phone alerts
+
+**Status: strict mode built, not committed.** Alerts and the line work end to
+end (Telegram test message sent OK). 1572 tests pass, 99 % line and branch
+coverage. Testing and review agents done; model evaluation below.
+
+### Decision: strict mode for directions (agreed 2026-12-13)
+
+Goal: a wrong up/down direction must be virtually impossible. A language
+model can always be confidently wrong (two independent answers agreed on
+"RBA raises rate → audusd down"), and markets react to the *surprise*, not
+the event (an expected hike with soft guidance can weaken the currency). So:
+
+1. **Code decides directions, never the model.** A small reviewed rule table
+   maps (event type, economy, surprise) to directions, e.g. CPI above
+   forecast → that country's yields up, currency up, stocks down; unexpected
+   cut → currency down, yields down; explicit supply loss → oil up. Every
+   rule has tests.
+2. **A direction needs a surprise stated in the headline**: actual vs
+   forecast numbers parsed by code, or explicit words ("above/below
+   forecast", "unexpectedly", "more than expected"). No stated surprise → no
+   direction ("RBA raises cash rate" alone gets none).
+3. **The model only fills a fixed form** (event, economy, surprise), each
+   field backed by words in the headline, asked twice and must agree; it also
+   writes the short channel text, which may not state a direction the rules
+   don't back (existing `direction.unsupported` check). Anything unchecked →
+   no direction.
+4. **Market check**: when the +5 min price reaction (step 3) is in, a
+   direction the market contradicted by more than the usual move is removed
+   from the page and marked "market disagreed".
+5. **Test set** grows to ~150 cases incl. tricky ones ("hike as expected",
+   "beat but weak guidance"); a model or prompt is used only with 0 wrong.
+6. **Alerts (option a)**: include directions, labelled "textbook reaction",
+   only when the surprise came from code-parsed numbers or an explicit word
+   like "unexpectedly"; otherwise the alert has no directions and the page
+   shows them after the market check.
+7. **Model**: likely qwen2.5:3b (faster) once it only fills the form; the
+   test set decides.
+
+Expect far fewer stories with directions (data releases with a stated
+surprise, unexpected rate moves, explicit supply shocks); others get the
+channel text only, or no line.
+
+### Built
+
+- **Line**: local Ollama only (`config/assistant.yaml`; non-local URL, query,
+  path or a proxy are refused/ignored). One background worker, one story at a
+  time; alert-level stories go first in the queue.
+- **Strict mode** (`meridian/surprise.py`): code reads (event, economy,
+  surprise) from every headline of the story; a fixed rule table gives the
+  textbook first reaction for tagged instruments (currency, that economy's
+  yields; stocks only for inflation and rate surprises; oil for inventories
+  and OPEC output). The model fills the same form twice in different words;
+  directions show only when both match the code, and the line is then
+  written by code ("US inflation above expectations → us10y up."). Otherwise
+  the line is the model's channel text, rejected if it states any direction.
+  No direction for: no stated surprise, in line, speculation or comment
+  (modal words, "?", speaker labels, negation, old or upcoming data), several
+  economies, events or figures, an event not in the table (PPI, sentiment,
+  earnings, supply shocks), China (no tracked currency), or a headline that
+  itself reports the opposite move. Final line: ≤ 20 words, ≤ 160 chars, no
+  number or link not in the headlines; shown as "interpretation:".
+- **Market check**: directions stored apart (`stories.why_moves`); one the
+  market moved against by more than its usual move (any window) is removed
+  from the page and marked "market disagreed". Lines from before strict mode
+  are cleared once and written again.
+- **Alerts** label directions "textbook reaction" (they go out before the
+  market check).
+- **Test set**: `tests/why_cases.py`, 183 cases (code exact on all), plus
+  agent-written trap tests (`test_step4_strict_edges.py`, `test_review_step4.py`).
+- **Ollama down**: shown without the line, footer says why, retried after 2
+  min; a sweep every 5 min (also on busy days) re-queues missing lines and
+  fresh unsent alerts.
+- **Alerts**: Telegram, plain text, previews off; score ≥ 80, a **focus** tag
+  (brief §3), ≤ 60 min old, outside quiet hours 23:00–07:00 Zurich; at most
+  once per story (atomic claim); quiet/stale final; a connection error (not
+  delivered) is retried, any other failure is final (never risk a double).
+- **Secrets**: token and chat ID only from `.env`, format-checked, never in a
+  repr, error, log, footer or the database; test chat IDs have < 5 digits so
+  gitleaks' chat-ID rule stays meaningful.
+- **Tests** never call a model or Telegram (conftest blocks both).
+- **Review fixes (2026-12-13)**: no direction when an unsigned number follows
+  a fall word a few words back ("GDP contraction of 0.5% vs 0.2%"), when a
+  second unlabelled figure is present ("core 3.6% vs 3.5%"), when the
+  surprise belongs to something else ("dissent higher than expected"), or
+  when a contrast clause gives another result ("but headline lower"). More
+  market names and past tenses count as a stated opposite move ("S&P 500
+  rallies", "dollar fell", "gilts", "cable"). Every headline of a story (not
+  only the first three) can block a direction. Telegram errors also hide the
+  chat ID; any unexpected error names its type only.
+
+### Model choice (2026-12-13)
+
+Evaluation on the final code, 183 cases, 188 expected directions, real local
+model on CPU:
+
+| Model | Wrong | Right | Not shown | Time per story |
+|---|---|---|---|---|
+| qwen2.5:3b | 0 | 83 | 105 | ~8 s |
+| qwen2.5:7b | 0 | 147 | 41 | ~30 s |
+
+Chosen: **qwen2.5:7b** (same 0 wrong, far more directions; an alert may
+arrive about half a minute later). Set in `config/assistant.yaml`.
+
+### Next
+
+Commit step 4 on approval; then step 5.
+
 ## Open questions
 
 - Story grouping is broad for live wires (FinancialJuice bulletins on one
